@@ -25,6 +25,7 @@ class Source:
     key: tuple[str, ...]  # what makes a row unique
     required: tuple[str, ...]  # can't be blank
     due: time = time(6, 0)
+    lag: int = 0  # the file covers this many days before the run date (shipments: yesterday's orders)
 
 
 SOURCES = [
@@ -36,7 +37,7 @@ SOURCES = [
            key=("warehouse", "sku"), required=("warehouse", "sku", "on_hand")),
     Source("shipments", "Shipments", "Carrier", "Excel", "shipments_{day}.xlsx",
            ("shipment_id", "order_id", "carrier", "shipped_at", "delivered_at", "status"),
-           key=("shipment_id",), required=("shipment_id", "order_id", "carrier", "shipped_at", "status")),
+           key=("shipment_id",), required=("shipment_id", "order_id", "carrier", "shipped_at", "status"), lag=1),
 ]
 BY_NAME = {s.name: s for s in SOURCES}
 

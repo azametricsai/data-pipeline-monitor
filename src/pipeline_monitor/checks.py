@@ -7,7 +7,7 @@ it); a warning loads the good rows and sets the bad ones aside.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from statistics import median
 
 from .extract import Extract
@@ -81,10 +81,11 @@ def validate(ex: Extract, history: list[int] | None = None) -> Result:
         res.add("fresh", PASS, f"snapshot taken {ex.as_of:%b %-d, %-I:%M %p}")
 
     n = len(ex.rows)
-    closed = src.name == "orders" and (ex.day.month, ex.day.day) in CLOSED
+    covers = ex.day - timedelta(days=src.lag)
+    closed = src.name in ("orders", "shipments") and (covers.month, covers.day) in CLOSED
     usual = _usual(history or [])
     if closed:
-        res.add("row count", PASS if n == 0 else WARN, "closed day, no orders expected" + (f" but got {n}" if n else ""))
+        res.add("row count", PASS if n == 0 else WARN, f"closed {covers:%b %-d}, no {'orders' if src.lag == 0 else 'shipments'} expected" + (f" but got {n}" if n else ""))
     elif n == 0:
         res.add("row count", FAIL, "file is empty")
         return res
@@ -139,6 +140,6 @@ def _bad_value(source: str, row: dict) -> str | None:
     return None
 
 
-def same_kind(day: date) -> str:
-    """Weekdays and weekends have very different volumes, so compare like with like."""
-    return "weekend" if day.weekday() >= 5 else "weekday"
+def is_weekend(day: date) -> bool:
+    """Weekdays and weekends have very different volumes, so row counts compare like with like."""
+    return day.weekday() >= 5

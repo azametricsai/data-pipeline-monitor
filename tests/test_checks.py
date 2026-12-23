@@ -64,7 +64,7 @@ def test_row_count_against_the_usual(tmp_path):
 
 def test_closed_day_with_no_orders_is_fine(tmp_path):
     res = run(tmp_path, date(2026, 12, 25), "orders")
-    assert by_name(res)["row count"].detail == "closed day, no orders expected"
+    assert by_name(res)["row count"].detail == "closed Dec 25, no orders expected"
     assert res.status == PASS
 
 
