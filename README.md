@@ -1,5 +1,7 @@
 # Data pipeline monitor
 
+[![tests](https://github.com/azametricsai/data-pipeline-monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/azametricsai/data-pipeline-monitor/actions/workflows/tests.yml)
+
 A small daily data pipeline with the parts that usually get skipped: checks on every
 file, a log of every run, and a health page that shows what loaded, what didn't and why.
 
