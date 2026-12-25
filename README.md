@@ -74,4 +74,7 @@ whatever is already there. A few lines of the backfill:
 Light and dark themes, works on phones. Charts use [Apache ECharts](https://echarts.apache.org) (a copy is in `docs/vendor/`).
 The page only reads `data/health.json` and `runs/<date>.json`; it never touches the warehouse.
 
-Still to come: lineage diagram, a page per run with its rejected rows, and the daily schedule.
+**Daily schedule:** the `daily run` workflow runs every morning at 6:20 AM Toronto time (and on every push):
+it runs the pipeline on the sample sources up to that day, rebuilds the page and publishes it to GitHub Pages.
+
+Still to come: lineage diagram and a page per run with its rejected rows.
