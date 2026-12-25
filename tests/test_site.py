@@ -22,6 +22,8 @@ def test_one_summary_per_run_in_date_order(site):
     assert sum(health["counts"].values()) == len(logs)
     assert json.loads((out / "data" / "health.json").read_text()) == health
     assert sorted(p.stem for p in (out / "runs").glob("*.json")) == sorted(logs)
+    for page in ("index.html", "app.js", "style.css", "vendor/echarts.min.js"):
+        assert (out / page).exists(), page
 
 
 def test_summary_names_the_problem(site):

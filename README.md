@@ -58,4 +58,20 @@ whatever is already there. A few lines of the backfill:
 2026-11-26  WARN  orders   500 (landed at 6:39 AM, due by 6:00 AM) | inventory    48 | shipments   135
 ```
 
-Work in progress: the health page and the daily schedule are next.
+## The health page
+
+`python -m pipeline_monitor site` turns the run logs and the marts into a static page in `_site/`
+(`python -m http.server -d _site` to look at it locally):
+
+- **Latest run** in one line (all clean, loaded with warnings, or which source didn't load and why),
+  with the share of clean runs, files on time, rows loaded and bad rows set aside.
+- **A card per source**: when the file arrived against its 6:00 AM deadline, rows loaded against the usual
+  for that kind of day, how current the data is, the problem on the latest file if any, and the last 14 runs as lights.
+- **Run history**: a grid of every day and source, coloured passed / warning / not loaded, with the reason on hover or tap.
+- **Rows loaded per day** for each source on its own scale, with the days that failed marked.
+- **Checks that didn't pass**: every warning and failure, newest first, with the check's own reason.
+
+Light and dark themes, works on phones. Charts use [Apache ECharts](https://echarts.apache.org) (a copy is in `docs/vendor/`).
+The page only reads `data/health.json` and `runs/<date>.json`; it never touches the warehouse.
+
+Still to come: lineage diagram, a page per run with its rejected rows, and the daily schedule.

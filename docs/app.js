@@ -1,0 +1,285 @@
+"use strict";
+// Pipeline health page. Reads data/health.json (written by `python -m pipeline_monitor site`).
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = new Intl.NumberFormat("en-CA");
+const WORD = { pass: "Passed", warn: "Warning", fail: "Failed", closed: "Closed day" };
+const ICON = {
+  pass: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  warn: '<svg viewBox="0 0 24 24"><path d="M12 7v6.5M12 17.5v.01"/></svg>',
+  fail: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+};
+
+const state = { days: 30, problems: "all" };
+let H = null;
+const charts = [];
+
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function srcColor(name) { return css(`--s-${name}`); }
+
+function parseDay(d) { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd); }
+function dayLabel(d, opts = { month: "short", day: "numeric" }) { return parseDay(d).toLocaleDateString("en-CA", opts); }
+function longDay(d) { return dayLabel(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" }); }
+function clock(iso) {
+  if (!iso) return "—";
+  const [h, m] = iso.slice(11, 16).split(":").map(Number);
+  return `${(h % 12) || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+function cellStatus(s) { return s.status === "pass" && s.rows_in === 0 ? "closed" : s.status; }
+function shown() { return state.days ? H.runs.slice(-state.days) : H.runs; }
+function srcMeta(name) { return H.sources.find((s) => s.name === name); }
+
+// ---------- hero ----------
+function renderHero() {
+  const last = H.runs[H.runs.length - 1];
+  const runs = shown();
+  const bad = Object.entries(last.sources).filter(([, s]) => s.status !== "pass");
+  const title = last.status === "pass" ? "Every source loaded cleanly"
+    : last.status === "warn" ? `Loaded, with ${bad.length === 1 ? "a warning" : "warnings"}`
+    : `${bad.filter(([, s]) => s.status === "fail").map(([n]) => srcMeta(n).title).join(" and ")} not loaded`;
+  const detail = last.status === "pass" ? "All checks passed on the latest run."
+    : bad.map(([n, s]) => `${srcMeta(n).title}: ${s.issue}`).join(" · ");
+  const ok = runs.filter((r) => r.status === "pass").length;
+  const files = runs.flatMap((r) => Object.values(r.sources)).filter((s) => s.arrived_at);
+  const onTime = files.filter((s) => s.arrived_at.slice(11, 16) <= "06:00").length;
+  const missing = runs.flatMap((r) => Object.values(r.sources)).length - files.length;
+  const rowsLast = Object.values(last.sources).reduce((a, s) => a + s.rows_loaded, 0);
+  const rejected = runs.flatMap((r) => Object.values(r.sources)).reduce((a, s) => a + s.rows_rejected, 0);
+  const span = state.days ? `last ${runs.length} runs` : `all ${runs.length} runs`;
+  $("#hero").innerHTML = `
+    <div class="verdict ${last.status}">
+      <div class="big" aria-hidden="true">${ICON[last.status]}</div>
+      <div>
+        <p>Latest run · ${esc(longDay(last.date))}, 6:15 AM</p>
+        <h2>${esc(title)}</h2>
+        <p>${esc(detail)}</p>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="label">Clean runs</div><div class="value">${Math.round(ok / runs.length * 100)}%</div><div class="note">${ok} of ${span}</div></div>
+      <div class="kpi"><div class="label">Files on time</div><div class="value">${Math.round(onTime / Math.max(files.length, 1) * 100)}%</div><div class="note">${missing ? `${missing} never arrived` : "none missing"}</div></div>
+      <div class="kpi"><div class="label">Rows loaded</div><div class="value">${fmt.format(rowsLast)}</div><div class="note">on the latest run</div></div>
+      <div class="kpi"><div class="label">Rows set aside</div><div class="value">${fmt.format(rejected)}</div><div class="note">bad rows, ${span}</div></div>
+    </div>`;
+}
+
+// ---------- source cards ----------
+function usual(name) {
+  const vals = H.runs.slice(-15, -1).map((r) => r.sources[name]).filter((s) => s.status !== "fail" && s.rows_in > 0).map((s) => s.rows_in).sort((a, b) => a - b);
+  return vals.length ? vals[Math.floor(vals.length / 2)] : null;
+}
+
+function renderSources() {
+  const last = H.runs[H.runs.length - 1];
+  const recent = H.runs.slice(-14);
+  $("#sources").innerHTML = H.sources.map((m) => {
+    const s = last.sources[m.name];
+    const f = H.freshness[m.name];
+    const u = usual(m.name);
+    const late = s.arrived_at && s.arrived_at.slice(11, 16) > m.due;
+    const covers = m.lag_days ? `orders of ${dayLabel(f.data_through)}` : dayLabel(f.data_through);
+    const issue = s.issue ? `<p class="issue ${s.status}">${esc(s.issue)}</p>`
+      : `<p class="issue">No problems found on the latest file.</p>`;
+    return `<article class="card src" style="--c:${srcColor(m.name)}">
+      <div class="row1">
+        <div><h3>${esc(m.title)}</h3><p class="sys">${esc(m.system)} · ${esc(m.format)} file</p></div>
+        <span class="pill ${s.status}">${WORD[s.status]}</span>
+      </div>
+      <dl>
+        <dt>Arrived</dt><dd>${s.arrived_at ? `${clock(s.arrived_at)}${late ? " (late)" : ""}` : "did not arrive"}</dd>
+        <dt>Rows loaded</dt><dd>${fmt.format(s.rows_loaded)}${u ? ` <span class="muted">/ usual ~${fmt.format(u)}</span>` : ""}</dd>
+        <dt>Set aside</dt><dd>${fmt.format(s.rows_rejected)}</dd>
+        <dt>Data up to</dt><dd>${f.data_through ? esc(covers) : "—"}${f.runs_behind ? ` (${f.runs_behind} run${f.runs_behind > 1 ? "s" : ""} behind)` : ""}</dd>
+      </dl>
+      ${issue}
+      <div class="lights" aria-label="Last 14 runs: ${recent.map((r) => WORD[cellStatus(r.sources[m.name])]).join(", ")}">
+        ${recent.map((r) => `<span class="${cellStatus(r.sources[m.name])}" data-tip="${esc(m.name)}|${r.date}"></span>`).join("")}
+      </div>
+      <div class="lights-cap"><span>${dayLabel(recent[0].date)}</span><span>last 14 runs</span><span>${dayLabel(last.date)}</span></div>
+    </article>`;
+  }).join("");
+}
+
+// ---------- timeline ----------
+function renderTimeline() {
+  const runs = shown();
+  const el = $("#timeline");
+  el.style.setProperty("--n", runs.length);
+  const head = `<span class="lab"></span>` + runs.map((r, i) => {
+    const d = parseDay(r.date);
+    const mark = i === 0 || d.getDate() === 1 ? d.toLocaleDateString("en-CA", { month: "short" }) : "";
+    return `<span class="day ${d.getDay() === 1 ? "mon" : ""}" title="${esc(longDay(r.date))}">${mark || "&nbsp;"}<br>${d.getDate()}</span>`;
+  }).join("");
+  const row = (label, color, pick, key) => `<span class="lab">${color ? `<b style="--c:${color}"></b>` : ""}${esc(label)}</span>` +
+    runs.map((r) => {
+      const st = pick(r);
+      return `<button type="button" class="cell ${st}" data-tip="${key}|${r.date}" aria-label="${esc(label)}, ${esc(dayLabel(r.date))}: ${WORD[st]}"><i></i></button>`;
+    }).join("");
+  el.innerHTML = head
+    + row("Whole run", null, (r) => r.status, "run")
+    + H.sources.map((m) => row(m.title, srcColor(m.name), (r) => cellStatus(r.sources[m.name]), m.name)).join("");
+  const wrap = el.parentElement;
+  wrap.scrollLeft = wrap.scrollWidth;  // newest days first in view on small screens
+}
+
+function tipFor(key) {
+  const [name, date] = key.split("|");
+  const r = H.runs.find((x) => x.date === date);
+  if (!r) return "";
+  if (name === "run") {
+    const lines = H.sources.map((m) => {
+      const s = r.sources[m.name];
+      return `<div>${esc(m.title)}: ${WORD[cellStatus(s)]}${s.issue ? ` <span class="muted">· ${esc(s.issue)}</span>` : ""}</div>`;
+    }).join("");
+    return `<b>${esc(longDay(date))}</b><div class="muted">Run took ${(r.duration_ms / 1000).toFixed(1)} s · ${r.problems} check${r.problems === 1 ? "" : "s"} not passed</div>${lines}`;
+  }
+  const s = r.sources[name];
+  const m = srcMeta(name);
+  return `<b>${esc(m.title)} · ${esc(dayLabel(date, { weekday: "short", month: "short", day: "numeric" }))}</b>
+    <div>${WORD[cellStatus(s)]}${s.arrived_at ? ` · arrived ${clock(s.arrived_at)}` : " · file did not arrive"}</div>
+    <div class="muted">${fmt.format(s.rows_loaded)} rows loaded${s.rows_rejected ? `, ${fmt.format(s.rows_rejected)} set aside` : ""}</div>
+    ${s.issue ? `<div>${esc(s.issue)}</div>` : ""}`;
+}
+
+// ---------- rows per day (small multiples, one scale each) ----------
+function renderRows() {
+  charts.splice(0).forEach((c) => c.dispose());
+  const runs = shown();
+  const box = $("#rows");
+  box.innerHTML = H.sources.map((m) => `<div class="mult" style="--c:${srcColor(m.name)}">
+      <h3><b></b>${esc(m.title)}</h3><p class="meta" id="meta-${m.name}"></p>
+      <div class="chart" id="chart-${m.name}" role="img"></div></div>`).join("");
+  const text = css("--muted"), grid = css("--grid"), card = css("--card"), line = css("--line"), fg = css("--text");
+  for (const m of H.sources) {
+    const vals = runs.map((r) => {
+      const s = r.sources[m.name];
+      return s.status === "fail" ? null : s.rows_loaded;
+    });
+    const got = vals.filter((v) => v != null);
+    const total = got.reduce((a, v) => a + v, 0);
+    const fails = vals.filter((v) => v == null).length;
+    $(`#meta-${m.name}`).textContent = `${fmt.format(total)} rows in ${got.length} loads${fails ? ` · ${fails} day${fails > 1 ? "s" : ""} not loaded` : ""}`;
+    const el = $(`#chart-${m.name}`);
+    el.setAttribute("aria-label", `${m.title} rows loaded per day, ${fmt.format(Math.min(...got))} to ${fmt.format(Math.max(...got))}${fails ? `, ${fails} days not loaded` : ""}`);
+    const c = echarts.init(el, null, { renderer: "svg" });
+    const color = srcColor(m.name);
+    c.setOption({
+      animation: false,
+      grid: { left: 40, right: 10, top: 10, bottom: 24 },
+      tooltip: {
+        trigger: "axis", backgroundColor: card, borderColor: line, textStyle: { color: fg, fontSize: 12 },
+        axisPointer: { type: "line", lineStyle: { color: text, width: 1 } },
+        formatter: (p) => {
+          const r = runs[p[0].dataIndex];
+          const s = r.sources[m.name];
+          return `<b>${esc(dayLabel(r.date, { weekday: "short", month: "short", day: "numeric" }))}</b><br>${s.status === "fail" ? `Not loaded: ${esc(s.issue)}` : `${fmt.format(s.rows_loaded)} rows loaded`}`;
+        },
+      },
+      xAxis: {
+        type: "category", data: runs.map((r) => dayLabel(r.date)), boundaryGap: false,
+        axisLine: { lineStyle: { color: line } }, axisTick: { show: false },
+        axisLabel: { color: text, fontSize: 10.5, interval: Math.max(0, Math.ceil(runs.length / 5) - 1), hideOverlap: true },
+      },
+      yAxis: {
+        type: "value", min: 0, splitNumber: 3, axisLabel: { color: text, fontSize: 10.5 },
+        splitLine: { lineStyle: { color: grid } },
+      },
+      series: [{
+        type: "line", data: vals, connectNulls: false, symbol: "circle", symbolSize: 5, showSymbol: runs.length <= 31,
+        lineStyle: { width: 2, color }, itemStyle: { color, borderColor: card, borderWidth: 1 },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: color + "40" }, { offset: 1, color: color + "00" }]) },
+        markLine: {
+          silent: true, symbol: "none", label: { show: false },
+          lineStyle: { color: css("--fail"), type: "dashed", width: 1.5 },
+          data: vals.map((v, i) => (v == null ? { xAxis: i } : null)).filter(Boolean),
+        },
+      }],
+    });
+    charts.push(c);
+  }
+}
+
+// ---------- problems table ----------
+function renderProblems() {
+  const runs = shown().slice().reverse();
+  const rows = [];
+  for (const r of runs) for (const m of H.sources) {
+    const s = r.sources[m.name];
+    if (s.status === "pass" || (state.problems !== "all" && s.status !== state.problems)) continue;
+    rows.push({ r, m, s });
+  }
+  $("#problems").innerHTML = rows.length ? `<thead><tr><th>Run</th><th>Source</th><th>Result</th><th>Reason</th><th>Rows loaded</th></tr></thead><tbody>${
+    rows.map(({ r, m, s }) => `<tr>
+      <td class="when" data-h="Run">${esc(dayLabel(r.date, { weekday: "short", month: "short", day: "numeric" }))}</td>
+      <td data-h="Source"><span class="srcname"><b style="--c:${srcColor(m.name)}"></b>${esc(m.title)}</span></td>
+      <td data-h="Result"><span class="pill ${s.status}">${s.status === "fail" ? "Not loaded" : "Warning"}</span></td>
+      <td class="why" data-h="Reason">${esc(s.issue)}</td>
+      <td class="num" data-h="Rows loaded">${fmt.format(s.rows_loaded)}${s.rows_rejected ? ` <span class="muted">(${fmt.format(s.rows_rejected)} set aside)</span>` : ""}</td>
+    </tr>`).join("")}</tbody>` : `<tbody><tr><td class="empty">Nothing to show: every check passed in this range.</td></tr></tbody>`;
+}
+
+// ---------- tooltip ----------
+const tip = $("#tip");
+function showTip(target, x, y) {
+  const html = tipFor(target.dataset.tip);
+  if (!html) return;
+  tip.innerHTML = html;
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = x + 14, top = y + 14;
+  if (left + w > innerWidth - 8) left = Math.max(8, x - w - 14);
+  if (top + h > innerHeight - 8) top = Math.max(8, y - h - 14);
+  tip.style.left = left + "px";
+  tip.style.top = top + "px";
+}
+document.addEventListener("pointermove", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (t) showTip(t, e.clientX, e.clientY); else tip.hidden = true;
+});
+document.addEventListener("focusin", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.hidden = true; return; }
+  const b = t.getBoundingClientRect();
+  showTip(t, b.right, b.bottom);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") tip.hidden = true; });
+addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
+
+// ---------- controls ----------
+function pressed(group, btn) { group.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn))); }
+$("#range").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.days = Number(b.dataset.days);
+  pressed($("#range"), b);
+  renderHero(); renderTimeline(); renderRows(); renderProblems();
+});
+$("#pb-filter").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.problems = b.dataset.st;
+  pressed($("#pb-filter"), b);
+  renderProblems();
+});
+function themeButton() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  $("#theme").setAttribute("aria-label", `Switch to ${next} theme`);
+}
+$("#theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("dpm-theme", next); } catch (e) {}
+  themeButton();
+  renderSources(); renderTimeline(); renderRows(); renderProblems();
+});
+let resizeT;
+addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => charts.forEach((c) => c.resize()), 120); });
+
+fetch("data/health.json").then((r) => r.json()).then((h) => {
+  H = h;
+  $("#company").textContent = h.company.replace(/ \(sample data\)$/, "");
+  $("#built").textContent = `Updated ${dayLabel(h.built_at.slice(0, 10))}, ${clock(h.built_at)}`;
+  themeButton();
+  renderHero(); renderSources(); renderTimeline(); renderRows(); renderProblems();
+}).catch(() => {
+  $("#hero").innerHTML = `<p>Couldn't load data/health.json. Build the page with <code>python -m pipeline_monitor site</code>.</p>`;
+});
