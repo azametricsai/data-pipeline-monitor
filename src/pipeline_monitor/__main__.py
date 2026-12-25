@@ -29,7 +29,17 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--db", default="warehouse/halden.duckdb")
         p.add_argument("--runs", default="warehouse/runs", help="folder for the run logs (one JSON per run)")
         p.add_argument("--sample", action="store_true", help="write the sample source files for each day first")
+    site = sub.add_parser("site", help="build the health page from the run logs and the warehouse")
+    site.add_argument("--runs", default="warehouse/runs")
+    site.add_argument("--db", default="warehouse/halden.duckdb")
+    site.add_argument("--out", default="_site")
     args = ap.parse_args(argv)
+    if args.cmd == "site":
+        from .site import build
+        health = build(args.runs, args.db, args.out)
+        c = health["counts"]
+        print(f"{len(health['runs'])} runs ({c['pass']} ok, {c['warn']} warn, {c['fail']} failed) -> {args.out}/")
+        return 0
     kw = dict(landing=args.landing, db=args.db, runs=args.runs, sample=args.sample)
     logs = [run_day(args.date, **kw)] if args.cmd == "run" else backfill(args.start, args.end, **kw)
     for log in logs:
