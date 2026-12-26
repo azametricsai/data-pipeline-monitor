@@ -101,6 +101,80 @@ function renderSources() {
   }).join("");
 }
 
+// ---------- lineage ----------
+const LAYERS = [["source", "Source files"], ["staging", "Staging tables"], ["mart", "Report tables"]];
+function nodeStatus(n) { return n.layer === "source" && n.status === "pass" && !n.rows ? "closed" : n.status; }
+
+// On phones the lines are hidden, so each box says what it feeds.
+function feeds(n) {
+  const to = H.lineage.edges.filter(([a]) => a === n.id).map(([, b]) => b.split(".")[1].replace(/_/g, " "));
+  return to.length ? `<span class="n-feeds">→ ${esc(to.join(", "))}</span>` : "";
+}
+
+function renderLineage() {
+  const L = H.lineage;
+  const box = $("#lineage");
+  const order = { orders: 0, inventory: 1, shipments: 2, products: 3, daily_sales: 0, stock_cover: 1, deliveries: 2 };
+  const key = (n) => order[n.id.split(/[.:]/).pop()] ?? 9;
+  box.innerHTML = `<svg class="edges" aria-hidden="true"></svg>` + LAYERS.map(([layer, title]) => `
+    <div class="layer"><h3>${title}</h3>${L.nodes.filter((n) => n.layer === layer).sort((a, b) => key(a) - key(b)).map((n) => {
+      const src = n.layer === "source" ? n.id.split(":")[1] : null;
+      const st = nodeStatus(n);
+      const name = src ? n.label : n.id.split(".")[1].replace(/_/g, " ");
+      const sub = src ? n.detail : n.id;
+      const rows = n.layer === "source" ? `${fmt.format(n.rows)} rows in today's file` : `${fmt.format(n.rows)} rows`;
+      return `<button type="button" class="node ${st}" data-node="${esc(n.id)}" data-tip="node|${esc(n.id)}"
+          aria-label="${esc(name)}: ${WORD[st]}, ${esc(n.note)}" ${src ? `style="--c:${srcColor(src)}"` : ""}>
+        <span class="n-top"><span class="dot" aria-hidden="true"></span><b>${esc(name)}</b></span>
+        <code>${esc(sub)}</code><span class="n-rows">${rows}</span>${feeds(n)}</button>`;
+    }).join("")}</div>`).join("");
+  drawEdges();
+}
+
+function drawEdges() {
+  const box = $("#lineage");
+  const svg = box.querySelector(".edges");
+  if (!svg || !H) return;
+  const o = box.getBoundingClientRect();
+  if (getComputedStyle(svg).display === "none") return;
+  svg.setAttribute("viewBox", `0 0 ${o.width} ${o.height}`);
+  const node = (id) => box.querySelector(`[data-node="${CSS.escape(id)}"]`);
+  const st = Object.fromEntries(H.lineage.nodes.map((n) => [n.id, n.status]));
+  svg.innerHTML = H.lineage.edges.map(([a, b]) => {
+    const ra = node(a).getBoundingClientRect(), rb = node(b).getBoundingClientRect();
+    const x1 = ra.right - o.left, y1 = ra.top - o.top + ra.height / 2, x2 = rb.left - o.left, y2 = rb.top - o.top + rb.height / 2;
+    const m = (x1 + x2) / 2;
+    const d = `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`;
+    return `<path d="${d}" class="e ${st[a] === "fail" ? "broken" : ""}" data-a="${esc(a)}" data-b="${esc(b)}"/>`;
+  }).join("");
+}
+
+// Light up a box with everything upstream and downstream of it.
+function tracePath(id) {
+  const box = $("#lineage");
+  if (!id) { box.classList.remove("tracing"); return; }
+  const E = H.lineage.edges;
+  const on = new Set([id]);
+  const walk = (start, dir) => {
+    const todo = [start];
+    while (todo.length) {
+      const x = todo.pop();
+      for (const [a, b] of E) {
+        const [from, to] = dir ? [a, b] : [b, a];
+        if (from === x && !on.has(to)) { on.add(to); todo.push(to); }
+      }
+    }
+  };
+  walk(id, true); walk(id, false);
+  box.classList.add("tracing");
+  box.querySelectorAll(".node").forEach((n) => n.classList.toggle("lit", on.has(n.dataset.node)));
+  box.querySelectorAll(".e").forEach((e) => e.classList.toggle("lit", on.has(e.dataset.a) && on.has(e.dataset.b)));
+}
+$("#lineage").addEventListener("pointerover", (e) => { const n = e.target.closest(".node"); tracePath(n && n.dataset.node); });
+$("#lineage").addEventListener("pointerleave", () => tracePath(null));
+$("#lineage").addEventListener("focusin", (e) => { const n = e.target.closest(".node"); tracePath(n && n.dataset.node); });
+$("#lineage").addEventListener("focusout", () => tracePath(null));
+
 // ---------- timeline ----------
 function renderTimeline() {
   const runs = shown();
@@ -125,6 +199,12 @@ function renderTimeline() {
 
 function tipFor(key) {
   const [name, date] = key.split("|");
+  if (name === "node") {
+    const n = H.lineage.nodes.find((x) => x.id === date);
+    const ins = H.lineage.edges.filter(([, b]) => b === n.id).map(([a]) => a.replace(/^file:/, "file "));
+    return `<b>${esc(n.id.replace(/^file:/, "file: "))}</b><div>${WORD[nodeStatus(n)]} · ${esc(n.note)}</div>
+      <div class="muted">Latest run ${esc(dayLabel(H.lineage.run))}${ins.length ? ` · built from ${esc(ins.join(", "))}` : ""}</div>`;
+  }
   const r = H.runs.find((x) => x.date === date);
   if (!r) return "";
   if (name === "run") {
@@ -269,17 +349,17 @@ $("#theme").addEventListener("click", () => {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("dpm-theme", next); } catch (e) {}
   themeButton();
-  renderSources(); renderTimeline(); renderRows(); renderProblems();
+  renderSources(); renderLineage(); renderTimeline(); renderRows(); renderProblems();
 });
 let resizeT;
-addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => charts.forEach((c) => c.resize()), 120); });
+addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { charts.forEach((c) => c.resize()); drawEdges(); }, 120); });
 
 fetch("data/health.json").then((r) => r.json()).then((h) => {
   H = h;
   $("#company").textContent = h.company.replace(/ \(sample data\)$/, "");
   $("#built").textContent = `Updated ${dayLabel(h.built_at.slice(0, 10))}, ${clock(h.built_at)}`;
   themeButton();
-  renderHero(); renderSources(); renderTimeline(); renderRows(); renderProblems();
+  renderHero(); renderSources(); renderLineage(); renderTimeline(); renderRows(); renderProblems();
 }).catch(() => {
   $("#hero").innerHTML = `<p>Couldn't load data/health.json. Build the page with <code>python -m pipeline_monitor site</code>.</p>`;
 });

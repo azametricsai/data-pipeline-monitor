@@ -127,6 +127,7 @@ def lineage(latest: dict, db: Path) -> dict:
             src = by_source.get(nid.split(".", 1)[1])
             status[nid] = src["status"] if src else "pass"
             note[nid] = ("today's file not loaded; holds earlier days" if src and src["status"] == "fail"
+                         else "closed day, no new rows" if src and not src["rows_in"]
                          else f"{src['rows_loaded']:,} rows added today" if src else "loaded with the pipeline")
             rows[nid] = tables[nid]
     for n in LINEAGE["nodes"]:
