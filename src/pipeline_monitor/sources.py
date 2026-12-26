@@ -134,16 +134,19 @@ def _spoil(rows: list[dict], n: int, r: random.Random, kinds: list[str]) -> None
             rows[i][kind] = ""
 
 
-def _inventory(day: date, orders: list[dict], stale: bool) -> dict:
+def _inventory(day: date, stale: bool) -> dict:
+    """Stock is kept at about nine days of the usual demand: the average of the last seven days,
+    so a quiet Sunday or a closed holiday doesn't empty the shelves on paper."""
     r = _rng(day, "inventory")
     sold: dict[tuple[str, str], int] = {}
-    for o in orders:
-        key = (o["warehouse"], o["sku"])
-        sold[key] = sold.get(key, 0) + int(o["qty"])
+    for back in range(7):
+        for o in _orders(day - timedelta(days=back)):
+            key = (o["warehouse"], o["sku"])
+            sold[key] = sold.get(key, 0) + int(o["qty"])
     records = []
     for wh in WAREHOUSES:
         for sku, *_ in PRODUCTS:
-            daily = sold.get((wh, sku), 0)
+            daily = sold.get((wh, sku), 0) / 7
             records.append({"warehouse": wh, "sku": sku, "on_hand": max(0, int(r.gauss(daily * 9 + 40, 30))),
                             "reserved": int(daily * r.uniform(0.1, 0.4))})
     as_of = day - timedelta(days=1) if stale else day
@@ -190,7 +193,6 @@ def write_day(day: date, landing: str | Path) -> dict:
         return datetime.combine(day, d.late.get(source, normal)).isoformat(timespec="minutes")
 
     orders = _orders(day)
-    clean_orders = [dict(o) for o in orders]
     if "orders" in d.bad_rows:
         _spoil(orders, d.bad_rows["orders"], r, ["duplicate", "negative", "unknown_sku", "customer_id"])
     columns = list(ORDER_COLUMNS)
@@ -204,7 +206,7 @@ def write_day(day: date, landing: str | Path) -> dict:
     arrivals[path.name] = arrived("orders", time(5, r.randint(2, 25)))
 
     path = landing / f"inventory_{day}.json"
-    path.write_text(json.dumps(_inventory(day, clean_orders, d.stale_inventory), indent=1))
+    path.write_text(json.dumps(_inventory(day, d.stale_inventory), indent=1))
     arrivals[path.name] = arrived("inventory", time(5, r.randint(30, 40)))
 
     if "shipments" not in d.missing:

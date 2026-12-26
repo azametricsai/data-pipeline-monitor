@@ -84,6 +84,32 @@
     <div class="multiples" id="rows"></div>
   </section>
 
+  <section class="card" aria-labelledby="mart-h">
+    <div class="card-head">
+      <div>
+        <h2 id="mart-h">What the report tables hold</h2>
+        <p>The marts people actually read, rebuilt after every run. They only use rows that passed the checks.</p>
+      </div>
+    </div>
+    <div class="marts">
+      <div class="mart wide">
+        <h3>Sales per day <span class="muted" id="m-sales-sum"></span></h3>
+        <p class="meta">marts.daily_sales · both DCs, all categories, in the days chosen above · red dot: orders file not loaded that day</p>
+        <div class="chart" id="m-sales" role="img"></div>
+      </div>
+      <div class="mart">
+        <h3>Delivered on time, by carrier</h3>
+        <p class="meta">marts.deliveries · every run so far, shipments still in transit left out</p>
+        <div class="chart short" id="m-carriers" role="img"></div>
+      </div>
+      <div class="mart">
+        <h3>Lowest stock cover <span class="muted" id="m-snap"></span></h3>
+        <p class="meta">marts.stock_cover · units available ÷ average sold per day over the last 14 days</p>
+        <ul class="cover" id="m-cover"></ul>
+      </div>
+    </div>
+  </section>
+
   <section class="card" aria-labelledby="pb-h">
     <div class="card-head">
       <div>

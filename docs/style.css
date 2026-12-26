@@ -163,6 +163,23 @@ h2 { font-size: 15.5px; margin-bottom: 2px; }
 .mult .meta { color: var(--muted); font-size: 12px; }
 .mult .chart { height: 170px; margin-top: 4px; }
 
+/* marts */
+.marts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 24px; }
+.mart.wide { grid-column: 1 / -1; }
+.mart h3 { font-size: 13.5px; }
+.mart h3 .muted { font-weight: 400; }
+.mart .meta { color: var(--muted); font-size: 12px; font-family: var(--font); }
+.mart .chart { height: 190px; margin-top: 6px; }
+.mart .chart.short { height: 150px; }
+.cover { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.cover li { display: grid; grid-template-columns: minmax(0, 1fr) 90px 64px; gap: 10px; align-items: center; }
+.cv-name { display: grid; min-width: 0; }
+.cv-name b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-name span { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-bar { height: 8px; border-radius: 99px; background: var(--grid); overflow: hidden; }
+.cv-bar i { display: block; height: 100%; border-radius: 99px; background: var(--sq); }
+.cv-days { font: 12.5px var(--mono); text-align: right; white-space: nowrap; }
+
 /* problems table */
 .table-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
@@ -182,9 +199,10 @@ td .srcname b { display: inline-block; width: 8px; height: 8px; border-radius: 5
 
 @media (max-width: 980px) {
   .hero { grid-template-columns: 1fr; }
-  .sources, .multiples { grid-template-columns: 1fr; }
+  .sources, .multiples, .marts { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
+  .cover li { grid-template-columns: minmax(0, 1fr) 54px 58px; gap: 8px; }
   .lineage { flex-direction: column; gap: 14px; padding-top: 0; }
   .lineage .edges { display: none; }
   .layer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

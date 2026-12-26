@@ -47,3 +47,7 @@ def test_renamed_column_and_missing_file(tmp_path):
 def test_closed_on_christmas(tmp_path):
     write_day(date(2026, 12, 25), tmp_path)
     assert (tmp_path / "orders_2026-12-25.csv").read_text().strip() == ",".join(ORDER_COLUMNS)
+    # The warehouse doesn't empty because the order desk is closed: stock follows the week's demand.
+    stock = lambda d: sum(r["on_hand"] for r in json.loads((tmp_path / f"inventory_{d}.json").read_text())["records"])
+    write_day(date(2026, 12, 23), tmp_path)
+    assert stock("2026-12-25") > 0.6 * stock("2026-12-23")

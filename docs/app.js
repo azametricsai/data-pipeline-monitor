@@ -280,6 +280,66 @@ function renderRows() {
   }
 }
 
+// ---------- marts ----------
+const money = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 });
+let martCharts = [];
+function renderMarts() {
+  martCharts.splice(0).forEach((c) => c.dispose());
+  const M = H.marts;
+  const text = css("--muted"), grid = css("--grid"), card = css("--card"), line = css("--line"), fg = css("--text"), acc = css("--s-orders");
+  const tooltip = { backgroundColor: card, borderColor: line, textStyle: { color: fg, fontSize: 12 }, confine: true };
+
+  // One bar per run day; a day with no orders in the mart (closed, or the file failed) stays empty.
+  const runs = shown(), from = runs[0].date;
+  const byDay = new Map(M.daily_sales.map((d) => [d.date, d]));
+  const sales = runs.map((r) => byDay.get(r.date) || { date: r.date, revenue: null, reason: r.sources.orders.status === "fail" ? "orders file not loaded" : "closed day" });
+  const sum = sales.reduce((a, d) => a + (d.revenue || 0), 0);
+  $("#m-sales-sum").textContent = `· ${money.format(sum)} over ${sales.length} days`;
+  const c1 = echarts.init($("#m-sales"), null, { renderer: "svg" });
+  $("#m-sales").setAttribute("aria-label", `Sales per day from ${dayLabel(from)}: ${money.format(sum)} in total`);
+  c1.setOption({
+    animation: false, grid: { left: 52, right: 10, top: 10, bottom: 24 },
+    tooltip: { ...tooltip, trigger: "axis", axisPointer: { type: "shadow" },
+      formatter: (p) => { const d = sales[p[0].dataIndex];
+        const when = `<b>${esc(dayLabel(d.date, { weekday: "short", month: "short", day: "numeric" }))}</b><br>`;
+        return d.revenue == null ? `${when}No sales in the mart: ${d.reason}` : `${when}${money.format(d.revenue)} · ${fmt.format(d.orders)} orders · ${fmt.format(d.units)} units`; } },
+    xAxis: { type: "category", data: sales.map((d) => dayLabel(d.date)), axisLine: { lineStyle: { color: line } }, axisTick: { show: false },
+      axisLabel: { color: text, fontSize: 10.5, hideOverlap: true } },
+    yAxis: { type: "value", splitNumber: 3, axisLabel: { color: text, fontSize: 10.5, formatter: (v) => v >= 1000 ? `$${v / 1000}k` : `$${v}` },
+      splitLine: { lineStyle: { color: grid } } },
+    series: [{ type: "bar", data: sales.map((d) => d.revenue), barMaxWidth: 16, itemStyle: { color: acc, borderRadius: [3, 3, 0, 0] },
+      markPoint: { symbol: "circle", symbolSize: 6, silent: true, itemStyle: { color: css("--fail") }, label: { show: false },
+        data: sales.map((d, i) => (d.reason === "orders file not loaded" ? { coord: [i, 0] } : null)).filter(Boolean) } }],
+  });
+  martCharts.push(c1);
+
+  const del = M.deliveries.slice().sort((a, b) => b.on_time_rate - a.on_time_rate);
+  const c2 = echarts.init($("#m-carriers"), null, { renderer: "svg" });
+  $("#m-carriers").setAttribute("aria-label", del.map((d) => `${d.carrier} ${(d.on_time_rate * 100).toFixed(1)}% on time`).join(", "));
+  c2.setOption({
+    animation: false, grid: { left: 8, right: 54, top: 4, bottom: 4, containLabel: true },
+    tooltip: { ...tooltip, trigger: "item", formatter: (p) => { const d = del[p.dataIndex];
+      return `<b>${esc(d.carrier)}</b><br>${fmt.format(d.on_time)} on time, ${fmt.format(d.late)} late<br><span class="muted">${fmt.format(d.shipments)} shipments in all</span>`; } },
+    xAxis: { type: "value", min: 0, max: 1, show: false },
+    yAxis: { type: "category", inverse: true, data: del.map((d) => d.carrier), axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { color: fg, fontSize: 12 } },
+    series: [{ type: "bar", data: del.map((d) => d.on_time_rate), barWidth: 14,
+      itemStyle: { color: (p) => (p.value >= 0.93 ? css("--pass") : p.value >= 0.88 ? css("--warn") : css("--fail")), borderRadius: 7 },
+      label: { show: true, position: "right", color: fg, fontSize: 12, formatter: (p) => `${(p.value * 100).toFixed(1)}%` } }],
+  });
+  martCharts.push(c2);
+
+  const sc = M.stock_cover;
+  $("#m-snap").textContent = sc.snapshot ? `· stock count of ${dayLabel(sc.snapshot)}` : "";
+  const top = Math.max(14, ...sc.lowest.map((x) => x.days_of_cover));
+  $("#m-cover").innerHTML = sc.lowest.slice(0, 6).map((x) => {
+    const lvl = x.days_of_cover < 3 ? "fail" : x.days_of_cover < 7 ? "warn" : "pass";
+    return `<li><div class="cv-name"><b>${esc(x.name)}</b><span class="muted">${esc(x.warehouse)} · ${esc(x.sku)} · ${fmt.format(x.available)} available</span></div>
+      <div class="cv-bar ${lvl}"><i style="width:${Math.min(100, x.days_of_cover / top * 100).toFixed(1)}%"></i></div>
+      <span class="cv-days">${x.days_of_cover.toFixed(1)} days</span></li>`;
+  }).join("");
+}
+
 // ---------- problems table ----------
 function renderProblems() {
   const runs = shown().slice().reverse();
@@ -332,7 +392,7 @@ $("#range").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   state.days = Number(b.dataset.days);
   pressed($("#range"), b);
-  renderHero(); renderTimeline(); renderRows(); renderProblems();
+  renderHero(); renderTimeline(); renderRows(); renderMarts(); renderProblems();
 });
 $("#pb-filter").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
@@ -349,17 +409,17 @@ $("#theme").addEventListener("click", () => {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("dpm-theme", next); } catch (e) {}
   themeButton();
-  renderSources(); renderLineage(); renderTimeline(); renderRows(); renderProblems();
+  renderSources(); renderLineage(); renderTimeline(); renderRows(); renderMarts(); renderProblems();
 });
 let resizeT;
-addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { charts.forEach((c) => c.resize()); drawEdges(); }, 120); });
+addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { charts.concat(martCharts).forEach((c) => c.resize()); drawEdges(); }, 120); });
 
 fetch("data/health.json").then((r) => r.json()).then((h) => {
   H = h;
   $("#company").textContent = h.company.replace(/ \(sample data\)$/, "");
   $("#built").textContent = `Updated ${dayLabel(h.built_at.slice(0, 10))}, ${clock(h.built_at)}`;
   themeButton();
-  renderHero(); renderSources(); renderLineage(); renderTimeline(); renderRows(); renderProblems();
+  renderHero(); renderSources(); renderLineage(); renderTimeline(); renderRows(); renderMarts(); renderProblems();
 }).catch(() => {
   $("#hero").innerHTML = `<p>Couldn't load data/health.json. Build the page with <code>python -m pipeline_monitor site</code>.</p>`;
 });
