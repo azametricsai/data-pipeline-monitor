@@ -98,6 +98,55 @@ def marts(db: Path) -> dict:
     }
 
 
+RANK = {"pass": 0, "warn": 1, "fail": 2}
+
+
+def lineage(latest: dict, db: Path) -> dict:
+    """The lineage graph with what each box looks like after the latest run.
+
+    A source file and its staging table take the file's status. A mart is only as good as what it was
+    built from: when an input didn't load today, the mart was still rebuilt, but from that input's
+    older days, so it is marked as a warning with the reason.
+    """
+    by_source = {s["name"]: s for s in latest["sources"]}
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        tables = {n["id"]: con.execute(f"select count(*) from {n['id']}").fetchone()[0]
+                  for n in LINEAGE["nodes"] if n["layer"] != "source"}
+    finally:
+        con.close()
+    status, note, rows = {}, {}, {}
+    for n in LINEAGE["nodes"]:
+        nid = n["id"]
+        if n["layer"] == "source":
+            src = by_source[nid.split(":", 1)[1]]
+            status[nid], rows[nid] = src["status"], src["rows_in"]
+            note[nid] = first_problem(src) or ("closed day, nothing expected" if not src["rows_in"]
+                                               else f"{src['rows_in']:,} rows, all checks passed")
+        elif n["layer"] == "staging":
+            src = by_source.get(nid.split(".", 1)[1])
+            status[nid] = src["status"] if src else "pass"
+            note[nid] = ("today's file not loaded; holds earlier days" if src and src["status"] == "fail"
+                         else f"{src['rows_loaded']:,} rows added today" if src else "loaded with the pipeline")
+            rows[nid] = tables[nid]
+    for n in LINEAGE["nodes"]:
+        nid = n["id"]
+        if n["layer"] != "mart":
+            continue
+        inputs = [a for a, b in LINEAGE["edges"] if b == nid]
+        missing = [a.split(".", 1)[1] for a in inputs if status[a] == "fail"]
+        worst = max((status[a] for a in inputs), key=RANK.get)
+        status[nid] = "warn" if missing else worst
+        note[nid] = (f"rebuilt without today's {' and '.join(missing)}" if missing
+                     else "rebuilt from inputs with warnings" if worst == "warn" else "rebuilt from today's data")
+        rows[nid] = tables[nid]
+    return {
+        "run": latest["run_date"],
+        "nodes": [{**n, "status": status[n["id"]], "note": note[n["id"]], "rows": rows[n["id"]]} for n in LINEAGE["nodes"]],
+        "edges": LINEAGE["edges"],
+    }
+
+
 def build(runs: str | Path, db: str | Path, out: str | Path, now: datetime | None = None) -> dict:
     runs, db, out = Path(runs), Path(db), Path(out)
     logs = [json.loads(p.read_text()) for p in sorted(runs.glob("*.json"))]
@@ -121,7 +170,7 @@ def build(runs: str | Path, db: str | Path, out: str | Path, now: datetime | Non
         "runs": [summarize(l) for l in logs],
         "freshness": freshness(logs),
         "marts": marts(db),
-        "lineage": LINEAGE,
+        "lineage": lineage(logs[-1], db),
     }
     (out / "data").mkdir(exist_ok=True)
     (out / "data" / "health.json").write_text(json.dumps(health, separators=(",", ":")))

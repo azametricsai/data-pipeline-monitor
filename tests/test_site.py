@@ -54,6 +54,39 @@ def test_marts_and_lineage_match(site):
     assert {n["layer"] for n in health["lineage"]["nodes"]} == {"source", "staging", "mart"}
 
 
+def test_lineage_shows_the_latest_run(site):
+    _, health, logs = site
+    lin = health["lineage"]
+    latest = logs[max(logs)]
+    assert lin["run"] == latest["run_date"]
+    node = {n["id"]: n for n in lin["nodes"]}
+    for s in latest["sources"]:
+        assert node[f"file:{s['name']}"]["status"] == s["status"]
+        assert node[f"staging.{s['name']}"]["status"] == s["status"]
+    for n in lin["nodes"]:
+        assert n["status"] in ("pass", "warn", "fail") and n["note"]
+        if n["layer"] == "mart":
+            inputs = [a for a, b in lin["edges"] if b == n["id"]]
+            if any(node[a]["status"] == "fail" for a in inputs):
+                assert n["status"] == "warn" and "without today's" in n["note"]
+            else:
+                assert n["status"] != "fail"
+            assert n["rows"] == health["marts"]["rows"][n["id"].split(".", 1)[1]]
+
+
+def test_a_failed_input_marks_the_mart(site):
+    _, health, logs = site
+    from pipeline_monitor.site import lineage
+    day = logs["2026-11-23"]  # orders file arrived with a renamed column
+    assert day["status"] == "fail"
+    # Any earlier warehouse state will do for the counts; only the statuses are under test here.
+    db = site[0].parent / "wh.duckdb"
+    node = {n["id"]: n for n in lineage(day, db)["nodes"]}
+    assert node["staging.orders"]["status"] == "fail"
+    assert node["marts.daily_sales"]["status"] == "warn"
+    assert node["marts.daily_sales"]["note"] == "rebuilt without today's orders"
+
+
 def test_no_runs_is_a_clear_error(tmp_path):
     with pytest.raises(SystemExit, match="no run logs"):
         build(tmp_path, tmp_path / "x.duckdb", tmp_path / "out")
