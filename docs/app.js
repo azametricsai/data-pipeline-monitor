@@ -30,15 +30,28 @@ function cellStatus(s) { return s.status === "pass" && s.rows_in === 0 ? "closed
 function shown() { return state.days ? H.runs.slice(-state.days) : H.runs; }
 function srcMeta(name) { return H.sources.find((s) => s.name === name); }
 
+// A pass where some files came in empty on purpose (Dec 25, Jan 1...) reads as a closed day, not "all clean".
+function closedTitle(sources) {
+  const shut = sources.filter((s) => s.status === "pass" && s.rows_in === 0).map((s) => s.title);
+  if (!shut.length) return null;
+  const open = sources.filter((s) => s.rows_in > 0).map((s) => s.title.toLowerCase());
+  return {
+    title: `Closed day: nothing expected from ${shut.join(" and ").toLowerCase()}`,
+    detail: open.length ? `The ${open.join(" and ")} loaded as usual; the empty files passed their checks.`
+      : "Every file came in empty, as expected, and passed its checks.",
+  };
+}
+
 // ---------- hero ----------
 function renderHero() {
   const last = H.runs[H.runs.length - 1];
   const runs = shown();
   const bad = Object.entries(last.sources).filter(([, s]) => s.status !== "pass");
-  const title = last.status === "pass" ? "Every source loaded cleanly"
+  const closed = last.status === "pass" && closedTitle(Object.entries(last.sources).map(([n, s]) => ({ ...s, title: srcMeta(n).title })));
+  const title = closed ? closed.title : last.status === "pass" ? "Every source loaded cleanly"
     : last.status === "warn" ? `Loaded, with ${bad.length === 1 ? "a warning" : "warnings"}`
     : `${bad.filter(([, s]) => s.status === "fail").map(([n]) => srcMeta(n).title).join(" and ")} not loaded`;
-  const detail = last.status === "pass" ? "All checks passed on the latest run."
+  const detail = closed ? closed.detail : last.status === "pass" ? "All checks passed on the latest run."
     : bad.map(([n, s]) => `${srcMeta(n).title}: ${s.issue}`).join(" · ");
   const ok = runs.filter((r) => r.status === "pass").length;
   const files = runs.flatMap((r) => Object.values(r.sources)).filter((s) => s.arrived_at);
@@ -440,7 +453,8 @@ async function renderRun(date, focus) {
   const summary = H.runs[i];
   const checks = log.sources.flatMap((s) => s.checks);
   const failed = checks.filter((c) => c.status !== "pass").length;
-  const title = log.status === "pass" ? "Every source loaded cleanly"
+  const closed = log.status === "pass" && closedTitle(log.sources);
+  const title = closed ? closed.title : log.status === "pass" ? "Every source loaded cleanly"
     : log.status === "warn" ? "Loaded, with warnings"
     : `${log.sources.filter((s) => s.status === "fail").map((s) => s.title).join(" and ")} not loaded`;
   const marts = Object.entries(log.marts || {}).map(([m, n]) => `<li><code>marts.${esc(m)}</code><span>${fmt.format(n)} rows</span></li>`).join("");
