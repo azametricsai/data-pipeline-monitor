@@ -79,16 +79,18 @@ function renderSources() {
     const u = usual(m.name);
     const late = s.arrived_at && s.arrived_at.slice(11, 16) > m.due;
     const covers = m.lag_days ? `orders of ${dayLabel(f.data_through)}` : dayLabel(f.data_through);
+    const st = cellStatus(s);
     const issue = s.issue ? `<p class="issue ${s.status}">${esc(s.issue)}</p>`
+      : st === "closed" ? `<p class="issue">Closed on ${esc(dayLabel(last.date))}: the file came in empty, as expected.</p>`
       : `<p class="issue">No problems found on the latest file.</p>`;
     return `<article class="card src" style="--c:${srcColor(m.name)}">
       <div class="row1">
         <div><h3>${esc(m.title)}</h3><p class="sys">${esc(m.system)} · ${esc(m.format)} file</p></div>
-        <span class="pill ${s.status}">${WORD[s.status]}</span>
+        <span class="pill ${st}">${WORD[st]}</span>
       </div>
       <dl>
         <dt>Arrived</dt><dd>${s.arrived_at ? `${clock(s.arrived_at)}${late ? " (late)" : ""}` : "did not arrive"}</dd>
-        <dt>Rows loaded</dt><dd>${fmt.format(s.rows_loaded)}${u ? ` <span class="muted">/ usual ~${fmt.format(u)}</span>` : ""}</dd>
+        <dt>Rows loaded</dt><dd>${fmt.format(s.rows_loaded)}${u && st !== "closed" ? ` <span class="muted">/ usual ~${fmt.format(u)}</span>` : ""}</dd>
         <dt>Set aside</dt><dd>${fmt.format(s.rows_rejected)}</dd>
         <dt>Data up to</dt><dd>${f.data_through ? esc(covers) : "—"}${f.runs_behind ? ` (${f.runs_behind} run${f.runs_behind > 1 ? "s" : ""} behind)` : ""}</dd>
       </dl>

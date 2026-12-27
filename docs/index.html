@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pipeline health · Halden Supply Co. (sample data)</title>
 <meta name="description" content="Daily data pipeline health: which source files arrived, what loaded, which checks failed and why.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pipeline health · Halden Supply Co. (sample data)">
+<meta property="og:description" content="A daily pipeline from three source systems into a DuckDB warehouse, with every check, failure and set-aside row on one page.">
+<meta property="og:image" content="https://azametricsai.github.io/data-pipeline-monitor/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <script>
   try {
     const t = localStorage.getItem("dpm-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");

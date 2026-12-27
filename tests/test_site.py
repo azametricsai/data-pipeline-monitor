@@ -90,3 +90,14 @@ def test_a_failed_input_marks_the_mart(site):
 def test_no_runs_is_a_clear_error(tmp_path):
     with pytest.raises(SystemExit, match="no run logs"):
         build(tmp_path, tmp_path / "x.duckdb", tmp_path / "out")
+
+
+def test_closed_days_are_not_missed_loads(tmp_path):
+    # Dec 25 and 26: the order system and carrier send empty files. Not a missed load, so 0 runs behind.
+    kw = dict(landing=tmp_path / "landing", db=tmp_path / "wh.duckdb", runs=tmp_path / "runs", sample=True)
+    backfill(date(2026, 12, 21), date(2026, 12, 26), **kw)
+    health = build(kw["runs"], kw["db"], tmp_path / "out", now=datetime(2026, 12, 26, 6, 20))
+    last = health["runs"][-1]["sources"]
+    assert last["orders"]["rows_in"] == 0 and last["orders"]["status"] == "pass"
+    assert health["freshness"]["orders"]["runs_behind"] == 0
+    assert health["freshness"]["orders"]["last_loaded_run"] == "2026-12-24"

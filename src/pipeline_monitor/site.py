@@ -66,7 +66,9 @@ def freshness(logs: list[dict]) -> dict:
     for src in SOURCES:
         loaded = [l["run_date"] for l in logs if any(s["name"] == src.name and s["rows_loaded"] > 0 for s in l["sources"])]
         last = loaded[-1] if loaded else None
-        behind = sum(1 for l in logs if last is None or l["run_date"] > last)
+        # a closed day (file came in empty and passed) isn't a missed load, so it doesn't count as behind
+        closed = lambda l: any(s["name"] == src.name and s["status"] == PASS and not s["rows_in"] for s in l["sources"])
+        behind = sum(1 for l in logs if (last is None or l["run_date"] > last) and not closed(l))
         covers = (date.fromisoformat(last) - timedelta(days=src.lag)).isoformat() if last else None
         out[src.name] = {"last_loaded_run": last, "data_through": covers, "runs_behind": behind}
     return out

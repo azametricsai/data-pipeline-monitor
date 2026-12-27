@@ -9,6 +9,10 @@ The data is **sample data** for Halden Supply Co., a made-up wholesale distribut
 warehouses (Mississauga and Hamilton) that sells groceries and household goods to small stores.
 No real company, customer or order is in this repo.
 
+**Live page:** https://azametricsai.github.io/data-pipeline-monitor/ (rebuilt every morning)
+
+![The health page: latest run, a card per source, lineage from files to report tables, run history](docs/screenshot.png)
+
 ## The sources
 
 Each morning three systems drop a file in `landing/`, due by 6:00 AM:
@@ -83,5 +87,7 @@ The page only reads `data/health.json` and `runs/<date>.json`; it never touches 
 
 **Daily schedule:** the `daily run` workflow runs every morning at 6:20 AM Toronto time (and on every push):
 it runs the pipeline on the sample sources up to that day, rebuilds the page and publishes it to GitHub Pages.
+
+![The page of one run: every check per file and the rows set aside, with the bad value marked](docs/screenshot-run.png)
 
 A run's page shows the first 40 rows set aside per file; the warehouse keeps all of them in `ops.rejected_rows`.

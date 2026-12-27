@@ -77,6 +77,8 @@ h2 { font-size: 15.5px; margin-bottom: 2px; }
 .pill.pass { color: var(--pass); background: var(--pass-bg); }
 .pill.warn { color: var(--warn); background: var(--warn-bg); }
 .pill.fail { color: var(--fail); background: var(--fail-bg); }
+.pill.closed { color: var(--muted); background: var(--card-2); border: 1px solid var(--line); }
+.pill.closed::before { background: repeating-linear-gradient(135deg, currentColor 0 1.5px, transparent 1.5px 3px); }
 
 /* hero */
 .hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 2fr); gap: 22px; align-items: center; }
