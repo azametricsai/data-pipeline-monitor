@@ -51,3 +51,17 @@ def test_closed_on_christmas(tmp_path):
     stock = lambda d: sum(r["on_hand"] for r in json.loads((tmp_path / f"inventory_{d}.json").read_text())["records"])
     write_day(date(2026, 12, 23), tmp_path)
     assert stock("2026-12-25") > 0.6 * stock("2026-12-23")
+
+
+def test_a_few_items_run_short_each_week(tmp_path):
+    # Two or three items are low all week (a late supplier), the rest sit around nine days of demand.
+    from pipeline_monitor.sources import _running_short
+    for d in [date(2026, 12, 14), date(2026, 12, 17), date(2026, 12, 20)]:
+        short = _running_short(d)
+        assert 2 <= len(short) <= 3 and all(0.6 <= c < 5.3 for c in short.values())
+    assert _running_short(date(2026, 12, 14)).keys() == _running_short(date(2026, 12, 20)).keys()
+    assert _running_short(date(2026, 12, 14)).keys() != _running_short(date(2026, 12, 21)).keys()
+    write_day(date(2026, 12, 17), tmp_path)
+    records = json.loads((tmp_path / "inventory_2026-12-17.json").read_text())["records"]
+    low = [r for r in records if (r["warehouse"], r["sku"]) in _running_short(date(2026, 12, 17))]
+    assert all(r["on_hand"] >= r["reserved"] for r in low)

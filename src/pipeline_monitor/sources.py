@@ -134,10 +134,22 @@ def _spoil(rows: list[dict], n: int, r: random.Random, kinds: list[str]) -> None
             rows[i][kind] = ""
 
 
+def _running_short(day: date) -> dict[tuple[str, str], float]:
+    """Each week a supplier is behind on two or three items at one warehouse. They start the week with
+    about four days of stock and slip a little each day until the next week's delivery, so the
+    "lowest stock cover" table always has something real to flag."""
+    monday = day - timedelta(days=day.weekday())
+    r = _rng(monday, "short")
+    picks = r.sample([(wh, sku) for wh in WAREHOUSES for sku, *_ in PRODUCTS], r.choice([2, 2, 3]))
+    return {key: max(0.6, r.uniform(3.4, 5.2) - 0.55 * (day - monday).days) for key in picks}
+
+
 def _inventory(day: date, stale: bool) -> dict:
     """Stock is kept at about nine days of the usual demand: the average of the last seven days,
-    so a quiet Sunday or a closed holiday doesn't empty the shelves on paper."""
+    so a quiet Sunday or a closed holiday doesn't empty the shelves on paper. A few items run
+    short each week (see _running_short)."""
     r = _rng(day, "inventory")
+    short = _running_short(day)
     sold: dict[tuple[str, str], int] = {}
     for back in range(7):
         for o in _orders(day - timedelta(days=back)):
@@ -147,8 +159,12 @@ def _inventory(day: date, stale: bool) -> dict:
     for wh in WAREHOUSES:
         for sku, *_ in PRODUCTS:
             daily = sold.get((wh, sku), 0) / 7
-            records.append({"warehouse": wh, "sku": sku, "on_hand": max(0, int(r.gauss(daily * 9 + 40, 30))),
-                            "reserved": int(daily * r.uniform(0.1, 0.4))})
+            reserved = int(daily * r.uniform(0.1, 0.4))
+            if (wh, sku) in short:
+                on_hand = int(daily * short[(wh, sku)]) + reserved
+            else:
+                on_hand = max(0, int(r.gauss(daily * 9 + 40, 30)))
+            records.append({"warehouse": wh, "sku": sku, "on_hand": on_hand, "reserved": reserved})
     as_of = day - timedelta(days=1) if stale else day
     return {"source": "halden-wms", "as_of": f"{as_of.isoformat()}T05:30:00-05:00", "records": records}
 

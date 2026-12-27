@@ -25,7 +25,9 @@ Each morning three systems drop a file in `landing/`, due by 6:00 AM:
 
 Like real feeds, they don't always behave. On some days a file lands late, a column is renamed,
 a handful of rows are broken (duplicates, negative quantities, unknown SKUs, blank customer IDs),
-the stock snapshot is a day old, or the carrier sends nothing. Each day is seeded from its date,
+the stock snapshot is a day old, or the carrier sends nothing. Stock sits around nine days of
+demand, except for two or three items a week where a supplier is behind: they start the week
+with about four days left and slip each day. Each day is seeded from its date,
 so the same day always comes out the same and any day can be rebuilt.
 
 ## What a run does
