@@ -67,9 +67,16 @@ whatever is already there. A few lines of the backfill:
   with the share of clean runs, files on time, rows loaded and bad rows set aside.
 - **A card per source**: when the file arrived against its 6:00 AM deadline, rows loaded against the usual
   for that kind of day, how current the data is, the problem on the latest file if any, and the last 14 runs as lights.
+- **Where the data goes**: a lineage diagram from the three source files through staging to the report tables,
+  coloured by the latest run; hover or tap a box to light up everything it comes from and feeds.
+- **What the report tables hold**: sales per day, on-time rate by carrier and the lowest stock cover.
 - **Run history**: a grid of every day and source, coloured passed / warning / not loaded, with the reason on hover or tap.
 - **Rows loaded per day** for each source on its own scale, with the days that failed marked.
 - **Checks that didn't pass**: every warning and failure, newest first, with the check's own reason.
+- **A page per run** (`#run/2026-12-19`, or `#run/2026-12-19/orders` to jump to one source): every check of every
+  file with its result, the rows set aside with the reason and the bad value marked, grouped counts per kind of problem,
+  and the size of each report table after that run. Open it from any square in the run history, a light on a source
+  card or a day in the problems table; ← and → step to the day before or after, Esc goes back.
 
 Light and dark themes, works on phones. Charts use [Apache ECharts](https://echarts.apache.org) (a copy is in `docs/vendor/`).
 The page only reads `data/health.json` and `runs/<date>.json`; it never touches the warehouse.
@@ -77,4 +84,4 @@ The page only reads `data/health.json` and `runs/<date>.json`; it never touches 
 **Daily schedule:** the `daily run` workflow runs every morning at 6:20 AM Toronto time (and on every push):
 it runs the pipeline on the sample sources up to that day, rebuilds the page and publishes it to GitHub Pages.
 
-Still to come: lineage diagram and a page per run with its rejected rows.
+A run's page shows the first 40 rows set aside per file; the warehouse keeps all of them in `ops.rejected_rows`.

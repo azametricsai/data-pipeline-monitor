@@ -32,6 +32,8 @@
 </header>
 
 <main id="main">
+  <section class="run-view" id="run" aria-live="polite" hidden></section>
+
   <section class="hero card" id="hero" aria-live="polite"></section>
 
   <section aria-labelledby="src-h">
@@ -57,7 +59,7 @@
     <div class="card-head">
       <div>
         <h2 id="tl-h">Run history</h2>
-        <p>One square per source per day. Hover or tap a square to see what happened that day.</p>
+        <p>One square per source per day. Hover a square to see what happened that day; click it to open that run.</p>
       </div>
       <div class="seg" role="group" aria-label="Days shown" id="range">
         <button type="button" data-days="14">14 days</button>
@@ -114,7 +116,7 @@
     <div class="card-head">
       <div>
         <h2 id="pb-h">Checks that didn't pass</h2>
-        <p>Every warning and failure in the range above, newest first, with the reason the check gave.</p>
+        <p>Every warning and failure in the range above, newest first, with the reason the check gave. Click a day to open its run.</p>
       </div>
       <div class="seg" role="group" aria-label="Show" id="pb-filter">
         <button type="button" data-st="all" aria-pressed="true">All</button>

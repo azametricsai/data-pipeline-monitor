@@ -350,14 +350,158 @@ function renderProblems() {
     rows.push({ r, m, s });
   }
   $("#problems").innerHTML = rows.length ? `<thead><tr><th>Run</th><th>Source</th><th>Result</th><th>Reason</th><th>Rows loaded</th></tr></thead><tbody>${
-    rows.map(({ r, m, s }) => `<tr>
-      <td class="when" data-h="Run">${esc(dayLabel(r.date, { weekday: "short", month: "short", day: "numeric" }))}</td>
+    rows.map(({ r, m, s }) => `<tr data-run="${r.date}/${m.name}" title="Open the run of ${esc(dayLabel(r.date))}">
+      <td class="when" data-h="Run"><a href="#run/${r.date}/${m.name}">${esc(dayLabel(r.date, { weekday: "short", month: "short", day: "numeric" }))}</a></td>
       <td data-h="Source"><span class="srcname"><b style="--c:${srcColor(m.name)}"></b>${esc(m.title)}</span></td>
       <td data-h="Result"><span class="pill ${s.status}">${s.status === "fail" ? "Not loaded" : "Warning"}</span></td>
       <td class="why" data-h="Reason">${esc(s.issue)}</td>
       <td class="num" data-h="Rows loaded">${fmt.format(s.rows_loaded)}${s.rows_rejected ? ` <span class="muted">(${fmt.format(s.rows_rejected)} set aside)</span>` : ""}</td>
     </tr>`).join("")}</tbody>` : `<tbody><tr><td class="empty">Nothing to show: every check passed in this range.</td></tr></tbody>`;
 }
+
+// ---------- one run (#run/<date>) ----------
+const runCache = new Map();
+const CHECK_ICON = { pass: ICON.pass, warn: ICON.warn, fail: ICON.fail };
+let overviewScroll = 0;
+
+function loadRun(date) {
+  if (!runCache.has(date)) runCache.set(date, fetch(`runs/${date}.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }));
+  return runCache.get(date);
+}
+
+// "unknown SKU 'BEV-1O1'" and "unknown SKU 'SNK-299'" count as the same kind of problem.
+function reasonKind(why) {
+  const k = why.replace(/\s*'[^']*'/g, "").replace(/-?\d+(\.\d+)?$/, "").trim();
+  return /^\w+$/.test(k) ? `bad ${k}` : k;
+}
+
+function rejectedTable(s) {
+  if (!s.rejected.length) return "";
+  const cols = Object.keys(s.rejected[0].row);
+  const kinds = new Map();
+  s.rejected.forEach((x) => kinds.set(reasonKind(x.reason), (kinds.get(reasonKind(x.reason)) || 0) + 1));
+  const more = s.rows_rejected - s.rejected.length;
+  return `<div class="rej">
+    <h4>Rows set aside <span class="muted">${fmt.format(s.rows_rejected)}</span></h4>
+    <ul class="kinds">${[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li>${esc(k)} <b>${n}</b></li>`).join("")}</ul>
+    <div class="table-wrap rej-wrap" tabindex="0" aria-label="Rows set aside from ${esc(s.file)}"><table class="rej-table">
+      <thead><tr><th>Why</th>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+      <tbody>${s.rejected.map((x) => `<tr><td class="why">${esc(x.reason)}</td>${cols.map((c) => {
+        const v = x.row[c];
+        const bad = v === "" || v == null || x.reason.includes(String(v)) && String(v).length > 1;
+        return `<td class="${bad ? "bad" : ""}">${v === "" || v == null ? "<i>blank</i>" : esc(v)}</td>`;
+      }).join("")}</tr>`).join("")}</tbody></table></div>
+    ${more > 0 ? `<p class="meta">Showing the first ${s.rejected.length}; the warehouse keeps all ${fmt.format(s.rows_rejected)} in ops.rejected_rows.</p>` : ""}
+  </div>`;
+}
+
+function sourceBlock(s) {
+  const st = cellStatus(s);
+  const late = s.arrived_at && s.arrived_at.slice(11, 16) > s.due;
+  return `<article class="card run-src" id="run-${esc(s.name)}" style="--c:${srcColor(s.name)}">
+    <div class="row1">
+      <div><h3>${esc(s.title)}</h3><p class="sys"><code>${esc(s.file)}</code> · ${esc(s.system)}, ${esc(s.format)}</p></div>
+      <span class="pill ${s.status}">${st === "closed" ? "Closed day" : WORD[s.status]}</span>
+    </div>
+    <dl class="facts">
+      <div><dt>Arrived</dt><dd>${s.arrived_at ? `${clock(s.arrived_at)}${late ? " <span class=\"late\">late</span>" : ""}` : "did not arrive"}</dd></div>
+      <div><dt>Rows in file</dt><dd>${fmt.format(s.rows_in)}</dd></div>
+      <div><dt>Loaded</dt><dd>${fmt.format(s.rows_loaded)}</dd></div>
+      <div><dt>Set aside</dt><dd>${fmt.format(s.rows_rejected)}</dd></div>
+    </dl>
+    <h4>Checks</h4>
+    <ol class="checks">${s.checks.map((c) => `<li class="${c.status}"><span class="ck" aria-label="${WORD[c.status]}">${CHECK_ICON[c.status]}</span>
+      <b>${esc(c.name)}</b><span>${esc(c.detail)}</span></li>`).join("")}</ol>
+    ${s.status === "fail" && s.checks.length && s.checks[s.checks.length - 1].status === "fail"
+      ? `<p class="stopped">Checks stop at the first failure, so the file was not loaded and the rest weren't run. Staging keeps the earlier days.</p>` : ""}
+    ${rejectedTable(s)}
+  </article>`;
+}
+
+async function renderRun(date, focus) {
+  const view = $("#run");
+  const i = H.runs.findIndex((r) => r.date === date);
+  if (i < 0) { location.hash = ""; return; }
+  const prev = H.runs[i - 1], next = H.runs[i + 1];
+  const nav = `<nav class="run-nav" aria-label="Runs">
+      <a class="back" href="#">← All runs</a>
+      <span class="step">
+        ${prev ? `<a href="#run/${prev.date}" rel="prev" aria-label="Previous run, ${esc(longDay(prev.date))}">‹ ${esc(dayLabel(prev.date))}</a>` : `<span class="off">‹</span>`}
+        ${next ? `<a href="#run/${next.date}" rel="next" aria-label="Next run, ${esc(longDay(next.date))}">${esc(dayLabel(next.date))} ›</a>` : `<span class="off">›</span>`}
+      </span></nav>`;
+  view.innerHTML = nav + `<div class="card"><p class="muted">Loading the run of ${esc(longDay(date))}…</p></div>`;
+  let log;
+  try { log = await loadRun(date); } catch (e) {
+    view.innerHTML = nav + `<div class="card"><p>Couldn't load runs/${esc(date)}.json.</p></div>`; return;
+  }
+  if (location.hash !== `#run/${date}` && !location.hash.startsWith(`#run/${date}/`)) return;  // moved on while loading
+  const summary = H.runs[i];
+  const checks = log.sources.flatMap((s) => s.checks);
+  const failed = checks.filter((c) => c.status !== "pass").length;
+  const title = log.status === "pass" ? "Every source loaded cleanly"
+    : log.status === "warn" ? "Loaded, with warnings"
+    : `${log.sources.filter((s) => s.status === "fail").map((s) => s.title).join(" and ")} not loaded`;
+  const marts = Object.entries(log.marts || {}).map(([m, n]) => `<li><code>marts.${esc(m)}</code><span>${fmt.format(n)} rows</span></li>`).join("");
+  view.innerHTML = nav + `
+    <div class="card run-head">
+      <div class="verdict ${log.status}">
+        <div class="big" aria-hidden="true">${ICON[log.status]}</div>
+        <div>
+          <p>Run of ${esc(longDay(date))} · scheduled ${clock(log.scheduled_for)}</p>
+          <h2>${esc(title)}</h2>
+          <p>${checks.length - failed} of ${checks.length} checks passed · took ${(log.duration_ms / 1000).toFixed(1)} s</p>
+        </div>
+      </div>
+      <div class="kpis three">
+        <div class="kpi"><div class="label">Rows loaded</div><div class="value">${fmt.format(log.sources.reduce((a, s) => a + s.rows_loaded, 0))}</div><div class="note">across ${log.sources.length} files</div></div>
+        <div class="kpi"><div class="label">Rows set aside</div><div class="value">${fmt.format(log.sources.reduce((a, s) => a + s.rows_rejected, 0))}</div><div class="note">kept in ops.rejected_rows</div></div>
+        <div class="kpi"><div class="label">Checks not passed</div><div class="value">${summary.problems}</div><div class="note">${summary.problems ? "see the sources below" : "nothing to look at"}</div></div>
+      </div>
+    </div>
+    <div class="run-grid">${log.sources.map(sourceBlock).join("")}</div>
+    ${marts ? `<div class="card run-marts"><h3>Report tables after this run</h3><p class="meta">Rebuilt from everything in staging up to this day.</p><ul>${marts}</ul></div>` : ""}`;
+  document.title = `Run ${dayLabel(date)} · Pipeline health · Halden Supply Co. (sample data)`;
+  const target = focus && $(`#run-${CSS.escape(focus)}`);
+  if (target) target.scrollIntoView({ block: "start" }); else scrollTo(0, 0);
+}
+
+function route() {
+  const m = location.hash.match(/^#run\/(\d{4}-\d{2}-\d{2})(?:\/(\w+))?$/);
+  const wasRun = document.body.dataset.view === "run";
+  tip.hidden = true;
+  if (m) {
+    if (!wasRun) overviewScroll = scrollY;
+    document.body.dataset.view = "run";
+    $("#run").hidden = false;
+    renderRun(m[1], m[2]);
+  } else {
+    document.body.dataset.view = "overview";
+    $("#run").hidden = true;
+    $("#run").innerHTML = "";
+    document.title = "Pipeline health · Halden Supply Co. (sample data)";
+    if (wasRun) {
+      charts.concat(martCharts).forEach((c) => c.resize()); drawEdges();
+      scrollTo(0, overviewScroll);
+    }
+  }
+}
+addEventListener("hashchange", route);
+addEventListener("keydown", (e) => {
+  if (document.body.dataset.view !== "run" || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest("input, textarea, select")) return;
+  const a = e.key === "ArrowLeft" ? $('#run a[rel="prev"]') : e.key === "ArrowRight" ? $('#run a[rel="next"]') : null;
+  if (a) { location.hash = a.getAttribute("href"); e.preventDefault(); }
+  if (e.key === "Escape") location.hash = "";
+});
+
+// Squares on the timeline and the source cards, and days in the problems table, open the run.
+document.addEventListener("click", (e) => {
+  const t = e.target.closest(".cell[data-tip], .lights span[data-tip], tr[data-run]");
+  if (!t) return;
+  if (t.dataset.run) { location.hash = `#run/${t.dataset.run}`; return; }
+  const [name, date] = t.dataset.tip.split("|");
+  location.hash = name === "run" ? `#run/${date}` : `#run/${date}/${name}`;
+});
 
 // ---------- tooltip ----------
 const tip = $("#tip");
@@ -410,6 +554,7 @@ $("#theme").addEventListener("click", () => {
   try { localStorage.setItem("dpm-theme", next); } catch (e) {}
   themeButton();
   renderSources(); renderLineage(); renderTimeline(); renderRows(); renderMarts(); renderProblems();
+  if (document.body.dataset.view === "run") route();
 });
 let resizeT;
 addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { charts.concat(martCharts).forEach((c) => c.resize()); drawEdges(); }, 120); });
@@ -420,6 +565,7 @@ fetch("data/health.json").then((r) => r.json()).then((h) => {
   $("#built").textContent = `Updated ${dayLabel(h.built_at.slice(0, 10))}, ${clock(h.built_at)}`;
   themeButton();
   renderHero(); renderSources(); renderLineage(); renderTimeline(); renderRows(); renderMarts(); renderProblems();
+  route();
 }).catch(() => {
   $("#hero").innerHTML = `<p>Couldn't load data/health.json. Build the page with <code>python -m pipeline_monitor site</code>.</p>`;
 });
