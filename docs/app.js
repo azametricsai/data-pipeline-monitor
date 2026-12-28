@@ -295,6 +295,79 @@ function renderRows() {
   }
 }
 
+// ---------- arrival times ----------
+const mins = (iso) => { if (!iso) return null; const [h, m] = iso.slice(11, 16).split(":").map(Number); return h * 60 + m; };
+const clockMin = (v) => { const h = Math.floor(v / 60), m = Math.round(v % 60); return `${(h % 12) || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+function renderArrivals() {
+  const runs = shown();
+  const [dh, dm] = H.sources[0].due.split(":").map(Number), due = dh * 60 + dm;   // same cut-off for every source
+  const text = css("--muted"), grid = css("--grid"), card = css("--card"), line = css("--line"), fg = css("--text"), fail = css("--fail");
+  const all = runs.flatMap((r) => H.sources.map((m) => mins(r.sources[m.name].arrived_at))).filter((v) => v != null);
+  const lo = Math.floor(Math.min(due - 60, Math.min(...all) - 15) / 60) * 60;
+  const hi = Math.ceil(Math.max(due + 120, Math.max(...all) + 20) / 60) * 60;
+  const top = hi;   // where a file that never came is drawn
+
+  $("#arr-sum").innerHTML = H.sources.map((m) => {
+    const t = runs.map((r) => mins(r.sources[m.name].arrived_at));
+    const got = t.filter((v) => v != null).sort((a, b) => a - b);
+    const onTime = got.filter((v) => v <= due).length, missing = t.length - got.length;
+    const median = got.length ? got[Math.floor(got.length / 2)] : null;
+    return `<li style="--c:${srcColor(m.name)}"><b></b><span><strong>${esc(m.title)}</strong>
+      ${onTime} of ${t.length} on time · usually ${median == null ? "—" : clockMin(median)}${got.length && got[got.length - 1] > due ? ` · latest ${clockMin(got[got.length - 1])}` : ""}${missing ? ` · <em>${missing} never came</em>` : ""}</span></li>`;
+  }).join("");
+
+  const el = $("#arrivals");
+  el.setAttribute("aria-label", `Arrival time per day for ${H.sources.map((m) => m.title).join(", ")}, against the ${clockMin(due)} cut-off`);
+  const c = echarts.init(el, null, { renderer: "svg" });
+  const phone = innerWidth <= 640;
+  c.setOption({
+    animation: false,
+    grid: { left: phone ? 58 : 66, right: phone ? 8 : 16, top: 14, bottom: 26 },
+    legend: { show: false },
+    tooltip: {
+      trigger: "axis", backgroundColor: card, borderColor: line, textStyle: { color: fg, fontSize: 12 }, confine: true,
+      axisPointer: { type: "line", lineStyle: { color: text, width: 1 } },
+      formatter: (p) => {
+        const r = runs[p[0].dataIndex];
+        return `<b>${esc(dayLabel(r.date, { weekday: "short", month: "short", day: "numeric" }))}</b><br>` + H.sources.map((m) => {
+          const v = mins(r.sources[m.name].arrived_at);
+          const dot = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${srcColor(m.name)};margin-right:6px"></span>`;
+          return `${dot}${esc(m.title)}: ${v == null ? `<b style="color:${fail}">never came</b>` : `<b>${clockMin(v)}</b>${v > due ? ` <span style="color:${fail}">late ${v - due} min</span>` : ""}`}`;
+        }).join("<br>");
+      },
+    },
+    xAxis: {
+      type: "category", data: runs.map((r) => dayLabel(r.date)), boundaryGap: false,
+      axisLine: { lineStyle: { color: line } }, axisTick: { show: false },
+      axisLabel: { color: text, fontSize: 10.5, interval: Math.max(0, Math.ceil(runs.length / (phone ? 4 : 8)) - 1), hideOverlap: true },
+    },
+    yAxis: {
+      type: "value", min: lo, max: hi, interval: 60, inverse: false,
+      axisLabel: { color: text, fontSize: 10.5, formatter: (v) => clockMin(v) },
+      splitLine: { lineStyle: { color: grid } },
+    },
+    series: H.sources.map((m, i) => {
+      const color = srcColor(m.name);
+      return {
+        name: m.title, type: "line", data: runs.map((r) => mins(r.sources[m.name].arrived_at)), connectNulls: false,
+        symbol: "circle", symbolSize: runs.length <= 31 ? 6 : 4, lineStyle: { width: 1.6, color, opacity: .85 },
+        itemStyle: { color, borderColor: card, borderWidth: 1 },
+        markLine: i ? undefined : {
+          silent: true, symbol: "none",
+          lineStyle: { color: fail, type: "dashed", width: 1.5 },
+          label: { formatter: `Due ${clockMin(due)}`, position: "insideStartTop", color: fail, fontSize: 11 },
+          data: [{ yAxis: due }],
+        },
+      };
+    }).concat(H.sources.map((m) => ({
+      name: `${m.title} missing`, type: "scatter", symbol: "path://M2 0L5 3L8 0L10 2L7 5L10 8L8 10L5 7L2 10L0 8L3 5L0 2Z", symbolSize: 10,
+      itemStyle: { color: srcColor(m.name) }, z: 5,
+      data: runs.map((r, i) => (r.sources[m.name].arrived_at ? null : [i, top - 8])).filter(Boolean),
+    }))),
+  });
+  charts.push(c);
+}
+
 // ---------- marts ----------
 const money = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 });
 let martCharts = [];
@@ -552,7 +625,7 @@ $("#range").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   state.days = Number(b.dataset.days);
   pressed($("#range"), b);
-  renderHero(); renderTimeline(); renderRows(); renderMarts(); renderProblems();
+  renderHero(); renderTimeline(); renderRows(); renderArrivals(); renderMarts(); renderProblems();
 });
 $("#pb-filter").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
@@ -569,7 +642,7 @@ $("#theme").addEventListener("click", () => {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("dpm-theme", next); } catch (e) {}
   themeButton();
-  renderSources(); renderLineage(); renderTimeline(); renderRows(); renderMarts(); renderProblems();
+  renderSources(); renderLineage(); renderTimeline(); renderRows(); renderArrivals(); renderMarts(); renderProblems();
   if (document.body.dataset.view === "run") route();
 });
 let resizeT;
@@ -580,7 +653,7 @@ fetch("data/health.json").then((r) => r.json()).then((h) => {
   $("#company").textContent = h.company.replace(/ \(sample data\)$/, "");
   $("#built").textContent = `Updated ${dayLabel(h.built_at.slice(0, 10))}, ${clock(h.built_at)}`;
   themeButton();
-  renderHero(); renderSources(); renderLineage(); renderTimeline(); renderRows(); renderMarts(); renderProblems();
+  renderHero(); renderSources(); renderLineage(); renderTimeline(); renderRows(); renderArrivals(); renderMarts(); renderProblems();
   route();
 }).catch(() => {
   $("#hero").innerHTML = `<p>Couldn't load data/health.json. Build the page with <code>python -m pipeline_monitor site</code>.</p>`;
