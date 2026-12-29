@@ -101,3 +101,18 @@ def test_closed_days_are_not_missed_loads(tmp_path):
     assert last["orders"]["rows_in"] == 0 and last["orders"]["status"] == "pass"
     assert health["freshness"]["orders"]["runs_behind"] == 0
     assert health["freshness"]["orders"]["last_loaded_run"] == "2026-12-24"
+
+
+def test_column_changes_list_the_renamed_column(site):
+    _, health, logs = site
+    cols = {c["name"]: c for c in health["columns"]}
+    assert [c["name"] for c in health["columns"]] == ["orders", "inventory", "shipments"]
+    orders = cols["orders"]
+    assert orders["files"] == len(logs)
+    assert orders["matched"] == orders["files"] - len(orders["changes"])
+    nov23 = next(c for c in orders["changes"] if c["date"] == "2026-11-23")
+    assert nov23 == {"date": "2026-11-23", "status": "fail", "missing": ["unit_price"], "extra": ["price"],
+                     "renamed": ["unit_price", "price"]}
+    # a file that never came isn't counted as a file with the expected columns
+    missed = sum(1 for l in logs.values() for s in l["sources"] if s["name"] == "shipments" and s["columns"] is None)
+    assert cols["shipments"]["files"] == len(logs) - missed

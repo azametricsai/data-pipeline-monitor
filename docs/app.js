@@ -447,6 +447,30 @@ function renderProblems() {
     </tr>`).join("")}</tbody>` : `<tbody><tr><td class="empty">Nothing to show: every check passed in this range.</td></tr></tbody>`;
 }
 
+// ---------- file columns ----------
+function renderColumns() {
+  if (!H.columns) return;
+  $("#cols").innerHTML = H.columns.map((c) => {
+    const m = srcMeta(c.name);
+    const touched = new Set(c.changes.flatMap((x) => x.missing));
+    const list = c.changes.slice().reverse().map((x) => {
+      const what = x.renamed
+        ? `<code>${esc(x.renamed[0])}</code> came in as <code>${esc(x.renamed[1])}</code> <span class="muted">(looks renamed)</span>`
+        : [x.missing.length ? `missing ${x.missing.map((k) => `<code>${esc(k)}</code>`).join(", ")}` : "",
+           x.extra.length ? `new ${x.extra.map((k) => `<code>${esc(k)}</code>`).join(", ")}` : ""].filter(Boolean).join(" · ");
+      return `<li><a href="#run/${x.date}/${c.name}">${esc(dayLabel(x.date, { weekday: "short", month: "short", day: "numeric" }))}</a>
+        <span class="what">${what}</span>
+        <span class="pill ${x.status}">${x.status === "fail" ? "Not loaded" : x.status === "warn" ? "Loaded, extra ignored" : "Loaded"}</span></li>`;
+    }).join("");
+    return `<div class="col-src" style="--c:${srcColor(c.name)}">
+      <div class="col-head"><h3><b></b>${esc(m.title)}</h3>
+        <span class="col-score">${c.files ? `<strong>${fmt.format(c.matched)}</strong> of ${fmt.format(c.files)} files as expected` : "no files yet"}</span></div>
+      <ul class="chips" aria-label="Expected columns">${c.expected.map((k) => `<li class="${touched.has(k) ? "hit" : ""}">${esc(k)}</li>`).join("")}</ul>
+      ${list ? `<ul class="col-changes">${list}</ul>` : `<p class="meta">Same columns on every file.</p>`}
+    </div>`;
+  }).join("");
+}
+
 // ---------- one run (#run/<date>) ----------
 const runCache = new Map();
 const CHECK_ICON = { pass: ICON.pass, warn: ICON.warn, fail: ICON.fail };
@@ -642,7 +666,7 @@ $("#theme").addEventListener("click", () => {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("dpm-theme", next); } catch (e) {}
   themeButton();
-  renderSources(); renderLineage(); renderTimeline(); renderRows(); renderArrivals(); renderMarts(); renderProblems();
+  renderSources(); renderLineage(); renderTimeline(); renderRows(); renderArrivals(); renderMarts(); renderColumns(); renderProblems();
   if (document.body.dataset.view === "run") route();
 });
 let resizeT;
@@ -653,7 +677,7 @@ fetch("data/health.json").then((r) => r.json()).then((h) => {
   $("#company").textContent = h.company.replace(/ \(sample data\)$/, "");
   $("#built").textContent = `Updated ${dayLabel(h.built_at.slice(0, 10))}, ${clock(h.built_at)}`;
   themeButton();
-  renderHero(); renderSources(); renderLineage(); renderTimeline(); renderRows(); renderArrivals(); renderMarts(); renderProblems();
+  renderHero(); renderSources(); renderLineage(); renderTimeline(); renderRows(); renderArrivals(); renderMarts(); renderColumns(); renderProblems();
   route();
 }).catch(() => {
   $("#hero").innerHTML = `<p>Couldn't load data/health.json. Build the page with <code>python -m pipeline_monitor site</code>.</p>`;

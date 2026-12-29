@@ -150,6 +150,32 @@ def lineage(latest: dict, db: Path) -> dict:
     }
 
 
+def column_changes(logs: list[dict]) -> list[dict]:
+    """Per source: the columns the pipeline expects, how many files had exactly those, and every day they didn't.
+
+    A file with one column missing and one new column is most likely a rename upstream, so it is shown as one.
+    """
+    out = []
+    for src in SOURCES:
+        expected = list(src.columns)
+        seen, changes = 0, []
+        for log in logs:
+            s = next((x for x in log["sources"] if x["name"] == src.name), None)
+            if not s or s.get("columns") is None or (not s["columns"] and not s["rows_in"]):
+                continue  # file never came, couldn't be read, or came in empty: nothing to compare
+            seen += 1
+            missing = [c for c in expected if c not in s["columns"]]
+            extra = [c for c in s["columns"] if c not in expected]
+            if missing or extra:
+                changes.append({
+                    "date": log["run_date"], "status": s["status"], "missing": missing, "extra": extra,
+                    "renamed": [missing[0], extra[0]] if len(missing) == 1 and len(extra) == 1 else None,
+                })
+        out.append({"name": src.name, "expected": expected, "files": seen, "matched": seen - len(changes),
+                    "changes": changes})
+    return out
+
+
 def build(runs: str | Path, db: str | Path, out: str | Path, now: datetime | None = None) -> dict:
     runs, db, out = Path(runs), Path(db), Path(out)
     logs = [json.loads(p.read_text()) for p in sorted(runs.glob("*.json"))]
@@ -174,6 +200,7 @@ def build(runs: str | Path, db: str | Path, out: str | Path, now: datetime | Non
         "freshness": freshness(logs),
         "marts": marts(db),
         "lineage": lineage(logs[-1], db),
+        "columns": column_changes(logs),
     }
     (out / "data").mkdir(exist_ok=True)
     (out / "data" / "health.json").write_text(json.dumps(health, separators=(",", ":")))

@@ -34,6 +34,7 @@ def run_day(day: date, landing: str | Path, db: str | Path, runs: str | Path, sa
                 "name": src.name, "title": src.title, "system": src.system, "format": src.fmt, "file": ex.file,
                 "arrived_at": ex.arrived_at.isoformat(timespec="minutes") if ex.arrived_at else None,
                 "due": src.due.isoformat(timespec="minutes"),
+                "columns": list(ex.columns) if ex.found and not ex.error else None,
                 "status": res.status, "rows_in": len(ex.rows), "rows_loaded": loaded,
                 "rows_rejected": len(res.rejected),
                 "checks": [{"name": c.name, "status": c.status, "detail": c.detail} for c in res.checks],
