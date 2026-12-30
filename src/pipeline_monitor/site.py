@@ -47,6 +47,28 @@ def first_problem(src: dict) -> str | None:
     return next((c["detail"] for c in src["checks"] if c["status"] == src["status"]), None)
 
 
+def next_steps(src: dict, run_date: str) -> list[str]:
+    """What the person on call does about each check that didn't pass, in the order the checks ran."""
+    team = f"the {src['system'].lower()} team" if src["system"] != "Carrier" else "the carrier"
+    rerun = f"python -m pipeline_monitor run --date {run_date}"
+    steps = {
+        "arrived": f"Ask {team} whether the export ran. Once the file is in the drop folder, run the day again: `{rerun}`.",
+        "on time": "Loaded, only late: the 6:15 AM reports used it. If it is late again this week, ask for the export to run earlier.",
+        "schema": f"A column was renamed or dropped. Ask {team} to put it back, or map the new name in `extract.py`, then `{rerun}`.",
+        "fresh": f"The file holds an older snapshot, so yesterday's stock stays in the reports. Ask {team} for a fresh export, then `{rerun}`.",
+        "row count": f"Unusual number of rows: check with {team} that the export wasn't cut short or sent twice.",
+        "no blanks": "Rows with a blank field were set aside (ops.rejected_rows). Fix them at the source if they matter; the rest loaded.",
+        "no duplicates": "Repeated rows were set aside; nothing to do unless it keeps happening.",
+        "valid values": "Rows with a bad value were set aside (ops.rejected_rows). Pass the list to the source team to correct.",
+        "rejected share": f"Too many bad rows to trust the file, so none were loaded. Send the rows set aside to {team}, then `{rerun}` with a fixed file.",
+    }
+    out = []
+    for c in src["checks"]:
+        if c["status"] != PASS and c["name"] in steps and steps[c["name"]] not in out:
+            out.append(steps[c["name"]])
+    return out
+
+
 def summarize(log: dict) -> dict:
     return {
         "date": log["run_date"],
@@ -187,7 +209,8 @@ def build(runs: str | Path, db: str | Path, out: str | Path, now: datetime | Non
         shutil.copytree(DOCS, out, ignore=shutil.ignore_patterns("screenshot*.png"))
     (out / "runs").mkdir(parents=True)
     for log in logs:
-        trimmed = {**log, "sources": [{**s, "rejected": s["rejected"][:KEEP_REJECTED]} for s in log["sources"]]}
+        trimmed = {**log, "sources": [{**s, "rejected": s["rejected"][:KEEP_REJECTED],
+                                         "next_steps": next_steps(s, log["run_date"])} for s in log["sources"]]}
         (out / "runs" / f"{log['run_date']}.json").write_text(json.dumps(trimmed, separators=(",", ":")))
     worst = {k: sum(l["status"] == k for l in logs) for k in LEVEL}
     health = {

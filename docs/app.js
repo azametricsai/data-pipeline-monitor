@@ -526,6 +526,8 @@ function sourceBlock(s) {
       <b>${esc(c.name)}</b><span>${esc(c.detail)}</span></li>`).join("")}</ol>
     ${s.status === "fail" && s.checks.length && s.checks[s.checks.length - 1].status === "fail"
       ? `<p class="stopped">Checks stop at the first failure, so the file was not loaded and the rest weren't run. Staging keeps the earlier days.</p>` : ""}
+    ${s.next_steps && s.next_steps.length ? `<div class="todo"><h4>What to do</h4><ul>${s.next_steps.map((t) =>
+      `<li>${esc(t).replace(/`([^`]+)`/g, "<code>$1</code>")}</li>`).join("")}</ul></div>` : ""}
     ${rejectedTable(s)}
   </article>`;
 }

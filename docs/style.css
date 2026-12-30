@@ -231,6 +231,11 @@ body[data-view="run"] main > :not(#run) { display: none; }
 .checks b::first-letter { text-transform: uppercase; }
 .checks li span:last-child { color: var(--muted); }
 .checks li.warn span:last-child, .checks li.fail span:last-child { color: var(--text); }
+.todo { margin: 14px 0 4px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--c, var(--accent)) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--c, var(--accent)) 25%, var(--line)); }
+.todo h4 { margin: 0 0 4px; }
+.todo ul { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.todo code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--bg); white-space: nowrap; }
+@media (max-width: 640px) { .todo code { white-space: normal; overflow-wrap: anywhere; } }
 .ck { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; align-self: center; color: var(--sq); background: color-mix(in srgb, var(--sq) 16%, transparent); }
 .ck svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .stopped { margin-top: 10px; font-size: 12.5px; padding: 7px 10px; border-radius: 8px; background: var(--fail-bg); color: var(--text); }

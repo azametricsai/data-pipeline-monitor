@@ -116,3 +116,21 @@ def test_column_changes_list_the_renamed_column(site):
     # a file that never came isn't counted as a file with the expected columns
     missed = sum(1 for l in logs.values() for s in l["sources"] if s["name"] == "shipments" and s["columns"] is None)
     assert cols["shipments"]["files"] == len(logs) - missed
+
+
+def test_next_steps_follow_the_checks_that_did_not_pass():
+    from pipeline_monitor.site import next_steps
+
+    src = {"system": "Warehouse system", "checks": [
+        {"name": "arrived", "status": "pass", "detail": ""},
+        {"name": "fresh", "status": "fail", "detail": "snapshot is from Dec 29, not Dec 30"},
+    ]}
+    steps = next_steps(src, "2026-12-30")
+    assert len(steps) == 1
+    assert "warehouse system team" in steps[0]
+    assert "`python -m pipeline_monitor run --date 2026-12-30`" in steps[0]
+    ok = {"system": "Carrier", "checks": [{"name": "arrived", "status": "pass", "detail": ""}]}
+    assert next_steps(ok, "2026-12-30") == []
+    late = {"system": "Carrier", "checks": [{"name": "arrived", "status": "pass", "detail": ""},
+                                            {"name": "on time", "status": "warn", "detail": ""}]}
+    assert next_steps(late, "2026-12-28")[0].startswith("Loaded, only late")

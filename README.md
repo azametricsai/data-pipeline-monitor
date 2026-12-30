@@ -84,7 +84,9 @@ whatever is already there. A few lines of the backfill:
 - **A page per run** (`#run/2026-12-19`, or `#run/2026-12-19/orders` to jump to one source): every check of every
   file with its result, the rows set aside with the reason and the bad value marked, grouped counts per kind of problem,
   and the size of each report table after that run. Open it from any square in the run history, a light on a source
-  card or a day in the problems table; ← and → step to the day before or after, Esc goes back.
+  card or a day in the problems table; ← and → step to the day before or after, Esc goes back. A file with a check
+  that didn't pass gets a short **What to do** note (who to ask, and the command that runs the day again once the file
+  is fixed); the notes are written by `site.next_steps` into each `runs/<date>.json`.
 
 Light and dark themes, works on phones. Charts use [Apache ECharts](https://echarts.apache.org) (a copy is in `docs/vendor/`).
 The page only reads `data/health.json` and `runs/<date>.json`; it never touches the warehouse.
