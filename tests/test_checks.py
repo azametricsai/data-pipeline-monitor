@@ -75,3 +75,19 @@ def test_too_many_bad_rows_stops_the_file(tmp_path):
         row["customer_id"] = ""
     res = validate(ex)
     assert by_name(res)["rejected share"].status == FAIL and not res.good
+
+
+def test_without_a_manifest_the_file_time_is_the_arrival(tmp_path):
+    import os
+    from datetime import datetime
+
+    day = date(2026, 12, 22)
+    write_day(day, tmp_path)
+    (tmp_path / "_arrivals.json").unlink()
+    path = tmp_path / f"orders_{day.isoformat()}.csv"
+    landed = datetime(2026, 12, 22, 6, 48)
+    os.utime(path, (landed.timestamp(), landed.timestamp()))
+    ex = extract(BY_NAME["orders"], day, tmp_path)
+    assert ex.arrived_at == landed
+    check = by_name(validate(ex))["on time"]
+    assert check.status == WARN and "6:48 AM" in check.detail

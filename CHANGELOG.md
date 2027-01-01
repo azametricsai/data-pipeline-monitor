@@ -12,6 +12,7 @@
 - DuckDB warehouse: staging per source (a re-run replaces the day), report tables `daily_sales`, `stock_cover`
   and `deliveries`, and `ops` tables for runs, loads, checks and rows set aside. One JSON log per run.
 - `python -m pipeline_monitor run / backfill [--sample]`.
+- Without an `_arrivals.json`, a file's arrival time is when it was last written, so a real drop folder works as is.
 
 ### Health page
 - Latest-run verdict and tiles, a card per source (arrival, rows against usual, how current, last 14 runs),

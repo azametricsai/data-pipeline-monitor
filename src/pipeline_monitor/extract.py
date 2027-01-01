@@ -75,6 +75,10 @@ def extract(source: Source, day: date, landing: str | Path) -> Extract:
     arrivals = json.loads(manifest.read_text()) if manifest.exists() else {}
     if name in arrivals:
         out.arrived_at = datetime.fromisoformat(arrivals[name])
+    else:
+        # A real drop folder has no manifest: the time the file was last written
+        # is the closest thing to when it landed.
+        out.arrived_at = datetime.fromtimestamp(path.stat().st_mtime).replace(second=0, microsecond=0)
     try:
         if source.fmt == "CSV":
             with path.open(newline="") as f:

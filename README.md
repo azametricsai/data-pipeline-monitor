@@ -91,6 +91,29 @@ whatever is already there. A few lines of the backfill:
 Light and dark themes, works on phones. Charts use [Apache ECharts](https://echarts.apache.org) (a copy is in `docs/vendor/`).
 The page only reads `data/health.json` and `runs/<date>.json`; it never touches the warehouse.
 
+## Using it on your own files
+
+Leave out `--sample` and the pipeline reads whatever is in the landing folder:
+
+```bash
+python -m pipeline_monitor run --date 2027-01-04 --landing /mnt/drop --db warehouse/ops.duckdb
+python -m pipeline_monitor site --db warehouse/ops.duckdb
+```
+
+- **File names and columns** are set per source in `SOURCES` in `src/pipeline_monitor/extract.py`:
+  the name pattern (`{day}` is the run date), the columns expected, which columns make a row unique,
+  which can't be blank, the deadline (`due`) and how many days back the file covers (`lag`).
+- **Arrival time** comes from `_arrivals.json` in the landing folder if there is one (the sample writes it);
+  otherwise it is the time the file was last written, which is what a shared drive or SFTP drop gives you.
+- **Row counts** are compared with the same kind of day in the earlier runs, so the first week or two only
+  build up the usual; nothing needs to be set by hand.
+- **Closed days** (no orders expected) are in `CLOSED` in `checks.py`.
+- The checks on SKUs use the product list in `sources.py`; with real data that would be read from the
+  product master instead.
+
+In production the `run` command goes on a scheduler (cron, Windows Task Scheduler or a GitHub Actions
+workflow like `daily run`) a little after the files are due.
+
 **Daily schedule:** the `daily run` workflow runs every morning at 6:20 AM Toronto time (and on every push):
 it runs the pipeline on the sample sources up to that day, rebuilds the page and publishes it to GitHub Pages.
 
