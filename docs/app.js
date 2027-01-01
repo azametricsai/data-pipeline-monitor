@@ -141,7 +141,7 @@ function renderLineage() {
       return `<button type="button" class="node ${st}" data-node="${esc(n.id)}" data-tip="node|${esc(n.id)}"
           aria-label="${esc(name)}: ${WORD[st]}, ${esc(n.note)}" ${src ? `style="--c:${srcColor(src)}"` : ""}>
         <span class="n-top"><span class="dot" aria-hidden="true"></span><b>${esc(name)}</b></span>
-        <code>${esc(sub)}</code><span class="n-rows">${rows}</span>${feeds(n)}</button>`;
+        <code>${esc(sub).replace(/([_.])/g, "<wbr>$1")}</code><span class="n-rows">${rows}</span>${feeds(n)}</button>`;
     }).join("")}</div>`).join("");
   drawEdges();
 }
