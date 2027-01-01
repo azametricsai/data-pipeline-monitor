@@ -249,12 +249,15 @@ function renderRows() {
   for (const m of H.sources) {
     const vals = runs.map((r) => {
       const s = r.sources[m.name];
-      return s.status === "fail" ? null : s.rows_loaded;
+      return s.status === "fail" || cellStatus(s) === "closed" ? null : s.rows_loaded;
     });
+    // Closed days (an empty file that passed) break the line too, so the chart doesn't dive to 0 on Dec 25 or Jan 1.
+    const shut = runs.map((r) => cellStatus(r.sources[m.name]) === "closed");
     const got = vals.filter((v) => v != null);
     const total = got.reduce((a, v) => a + v, 0);
-    const fails = vals.filter((v) => v == null).length;
-    $(`#meta-${m.name}`).textContent = `${fmt.format(total)} rows in ${got.length} loads${fails ? ` · ${fails} day${fails > 1 ? "s" : ""} not loaded` : ""}`;
+    const fails = runs.filter((r) => r.sources[m.name].status === "fail").length;
+    const closedN = shut.filter(Boolean).length;
+    $(`#meta-${m.name}`).textContent = `${fmt.format(total)} rows in ${got.length} loads${fails ? ` · ${fails} day${fails > 1 ? "s" : ""} not loaded` : ""}${closedN ? ` · closed ${closedN} day${closedN > 1 ? "s" : ""}` : ""}`;
     const el = $(`#chart-${m.name}`);
     el.setAttribute("aria-label", `${m.title} rows loaded per day, ${fmt.format(Math.min(...got))} to ${fmt.format(Math.max(...got))}${fails ? `, ${fails} days not loaded` : ""}`);
     const c = echarts.init(el, null, { renderer: "svg" });
@@ -268,7 +271,7 @@ function renderRows() {
         formatter: (p) => {
           const r = runs[p[0].dataIndex];
           const s = r.sources[m.name];
-          return `<b>${esc(dayLabel(r.date, { weekday: "short", month: "short", day: "numeric" }))}</b><br>${s.status === "fail" ? `Not loaded: ${esc(s.issue)}` : `${fmt.format(s.rows_loaded)} rows loaded`}`;
+          return `<b>${esc(dayLabel(r.date, { weekday: "short", month: "short", day: "numeric" }))}</b><br>${s.status === "fail" ? `Not loaded: ${esc(s.issue)}` : shut[p[0].dataIndex] ? "Closed day, nothing expected" : `${fmt.format(s.rows_loaded)} rows loaded`}`;
         },
       },
       xAxis: {
@@ -287,7 +290,10 @@ function renderRows() {
         markLine: {
           silent: true, symbol: "none", label: { show: false },
           lineStyle: { color: css("--fail"), type: "dashed", width: 1.5 },
-          data: vals.map((v, i) => (v == null ? { xAxis: i } : null)).filter(Boolean),
+          data: [
+            ...runs.map((r, i) => (r.sources[m.name].status === "fail" ? { xAxis: i } : null)).filter(Boolean),
+            ...shut.map((c, i) => (c ? { xAxis: i, lineStyle: { color: text, type: "dotted", width: 1, opacity: 0.6 } } : null)).filter(Boolean),
+          ],
         },
       }],
     });
