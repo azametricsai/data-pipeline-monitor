@@ -429,6 +429,34 @@ function renderMarts() {
 }
 
 // ---------- problems table ----------
+let problemRows = [];
+
+// A cell that starts with = + - @ would run as a formula in Excel; a leading ' keeps it text.
+function csvCell(v) {
+  let t = v == null ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+  return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+}
+
+function problemsCsv(rows) {
+  const head = ["run_date", "source", "result", "reason", "arrived_at", "rows_in", "rows_loaded", "rows_set_aside"];
+  const body = rows.map(({ r, m, s }) => [r.date, m.name, s.status === "fail" ? "not loaded" : "warning", s.issue,
+    s.arrived_at || "", s.rows_in, s.rows_loaded, s.rows_rejected]);
+  return [head, ...body].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+function downloadProblems() {
+  if (!problemRows.length) return;
+  const dates = problemRows.map((x) => x.r.date).sort();
+  const kind = state.problems === "all" ? "checks" : state.problems === "fail" ? "failed" : "warnings";
+  const name = `halden-${kind}-${dates[0]}-to-${dates[dates.length - 1]}.csv`;
+  const url = URL.createObjectURL(new Blob(["\ufeff" + problemsCsv(problemRows)], { type: "text/csv;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  $("#pb-saved").textContent = `Saved ${name} (${problemRows.length} row${problemRows.length === 1 ? "" : "s"}).`;
+}
+
 function renderProblems() {
   const runs = shown().slice().reverse();
   const rows = [];
@@ -437,6 +465,9 @@ function renderProblems() {
     if (s.status === "pass" || (state.problems !== "all" && s.status !== state.problems)) continue;
     rows.push({ r, m, s });
   }
+  problemRows = rows;
+  $("#pb-saved").textContent = "";
+  $("#pb-csv").disabled = !rows.length;
   $("#problems").innerHTML = rows.length ? `<thead><tr><th>Run</th><th>Source</th><th>Result</th><th>Reason</th><th>Rows loaded</th></tr></thead><tbody>${
     rows.map(({ r, m, s }) => `<tr data-run="${r.date}/${m.name}" title="Open the run of ${esc(dayLabel(r.date))}">
       <td class="when" data-h="Run"><a href="#run/${r.date}/${m.name}">${esc(dayLabel(r.date, { weekday: "short", month: "short", day: "numeric" }))}</a></td>
@@ -653,6 +684,7 @@ $("#range").addEventListener("click", (e) => {
   pressed($("#range"), b);
   renderHero(); renderTimeline(); renderRows(); renderArrivals(); renderMarts(); renderProblems();
 });
+$("#pb-csv").addEventListener("click", downloadProblems);
 $("#pb-filter").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   state.problems = b.dataset.st;

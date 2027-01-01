@@ -80,7 +80,8 @@ whatever is already there. A few lines of the backfill:
 - **Rows loaded per day** for each source on its own scale, with the days that failed marked.
 - **When the files arrive**: arrival time of each file per day against the 6:00 AM cut-off, how many came on time, the usual time and the latest, and the days a file never came.
 - **File columns**: the columns expected in each file, how many files matched, and every day one didn't, with a missing column and a new one shown as a likely rename (`unit_price` came in as `price`).
-- **Checks that didn't pass**: every warning and failure, newest first, with the check's own reason.
+- **Checks that didn't pass**: every warning and failure, newest first, with the check's own reason; **CSV** downloads
+  the rows shown (run date, source, result, reason, arrival, rows in / loaded / set aside) for a ticket or a spreadsheet.
 - **A page per run** (`#run/2026-12-19`, or `#run/2026-12-19/orders` to jump to one source): every check of every
   file with its result, the rows set aside with the reason and the bad value marked, grouped counts per kind of problem,
   and the size of each report table after that run. Open it from any square in the run history, a light on a source

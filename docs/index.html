@@ -145,13 +145,19 @@
         <h2 id="pb-h">Checks that didn't pass</h2>
         <p>Every warning and failure in the range above, newest first, with the reason the check gave. Click a day to open its run.</p>
       </div>
-      <div class="seg" role="group" aria-label="Show" id="pb-filter">
-        <button type="button" data-st="all" aria-pressed="true">All</button>
-        <button type="button" data-st="fail">Failed</button>
-        <button type="button" data-st="warn">Warnings</button>
+      <div class="head-tools">
+        <div class="seg" role="group" aria-label="Show" id="pb-filter">
+          <button type="button" data-st="all" aria-pressed="true">All</button>
+          <button type="button" data-st="fail">Failed</button>
+          <button type="button" data-st="warn">Warnings</button>
+        </div>
+        <button type="button" class="ghost-btn" id="pb-csv" title="Download the rows shown as a CSV file">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>CSV
+        </button>
       </div>
     </div>
     <div class="table-wrap" tabindex="0"><table class="problems" id="problems"></table></div>
+    <p class="meta" id="pb-saved" role="status" aria-live="polite"></p>
   </section>
 </main>
 

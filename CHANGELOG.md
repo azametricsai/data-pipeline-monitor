@@ -16,7 +16,8 @@
 
 ### Health page
 - Latest-run verdict and tiles, a card per source (arrival, rows against usual, how current, last 14 runs),
-  run history grid, rows loaded per day per source, and a table of checks that didn't pass.
+  run history grid, rows loaded per day per source, and a table of checks that didn't pass (with a CSV download
+  of the rows shown).
 - Lineage diagram from the source files through staging to the report tables, coloured by the latest run.
 - What the report tables hold: sales per day, on-time rate by carrier, lowest stock cover.
 - When the files arrive: arrival time of each file per day against the 6:00 AM cut-off.
